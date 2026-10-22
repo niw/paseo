@@ -12,6 +12,8 @@ import {
   type WorkspaceFileTree,
 } from "@/file-explorer/workspace-tree";
 import { parentExplorerPath } from "@/utils/explorer-paths";
+import type { SelectedFile } from "@/attachments/selected-file";
+import { uploadExplorerFiles } from "@/file-explorer/upload";
 import type { WorkspaceRef } from "@/workspace/ref";
 
 function normalizeWorkspaceRoot(value: string | null | undefined): string | null {
@@ -99,6 +101,27 @@ export function useFileExplorerActions({
     [client, normalizedWorkspaceRoot, requestDirectoryListing],
   );
 
+  const uploadFiles = useCallback(
+    async (input: { parentPath: string; files: SelectedFile[] }) => {
+      if (!client || !normalizedWorkspaceRoot) {
+        return null;
+      }
+      const outcomes = await uploadExplorerFiles({
+        client,
+        cwd: normalizedWorkspaceRoot,
+        ...input,
+      });
+      if (outcomes.some((outcome) => outcome.status === "uploaded")) {
+        await requestDirectoryListing(input.parentPath, {
+          recordHistory: false,
+          setCurrentPath: false,
+        });
+      }
+      return outcomes;
+    },
+    [client, normalizedWorkspaceRoot, requestDirectoryListing],
+  );
+
   const renameEntry = useCallback(
     async (input: { path: string; name: string }) => {
       if (!client || !normalizedWorkspaceRoot) {
@@ -165,6 +188,7 @@ export function useFileExplorerActions({
     requestDirectoryListing,
     invalidateDirectoryListings,
     createEntry,
+    uploadFiles,
     renameEntry,
     duplicateEntry,
     deleteEntry,
