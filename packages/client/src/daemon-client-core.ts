@@ -709,6 +709,14 @@ export interface FileUploadInput {
   chunkSize?: number;
 }
 export type FileUploadResult = FileUploadResponse["payload"];
+export interface FileEntryUploadInput {
+  cwd: string;
+  parentPath: string;
+  name: string;
+  bytes: Uint8Array | ArrayBuffer;
+  requestId?: string;
+  chunkSize?: number;
+}
 type FileDownloadTokenPayload = FileDownloadTokenResponse["payload"];
 type ListProviderFeaturesPayload = ListProviderFeaturesResponseMessage["payload"];
 export type ListProviderControlsPayload = ProviderControlsListResponseMessage["payload"];
@@ -6294,7 +6302,7 @@ export class DaemonClientCore {
     requestId: string;
     uploadTransport: DaemonTransport | null;
     isSettled: () => boolean;
-    responsePromise: Promise<FileUploadResult>;
+    responsePromise: Promise<unknown>;
     sendFrame: (frame: Uint8Array) => Promise<unknown>;
   }): Promise<boolean> {
     const { bytes, chunkSize, requestId, uploadTransport, isSettled, responsePromise, sendFrame } =
@@ -6366,6 +6374,70 @@ export class DaemonClientCore {
       options: { skipQueue: true },
     });
 
+    return this.sendFileTransfer({
+      requestId: resolvedRequestId,
+      requestType: "file.upload.request",
+      bytes,
+      metadata: { mime: input.mimeType, modifiedAt, fileName: input.fileName },
+      chunkSize: input.chunkSize,
+      uploadTransport,
+      responsePromise,
+    });
+  }
+
+  async uploadFileEntry(
+    input: FileEntryUploadInput,
+  ): Promise<CorrelatedResponsePayload<"fs.entry.upload.response">> {
+    const bytes = asUint8Array(input.bytes);
+    if (!bytes) {
+      throw new Error("File bytes are required.");
+    }
+    // The file frames bypass the send queue, so start only on an open connection.
+    await this.whenConnected();
+    const uploadTransport = this.transport;
+    const resolvedRequestId = this.createRequestId(input.requestId);
+    // The response deadline starts once FileEnd is sent, as for uploadFile.
+    const responsePromise = this.sendCorrelatedRequest({
+      requestId: resolvedRequestId,
+      message: {
+        type: "fs.entry.upload.request",
+        cwd: input.cwd,
+        parentPath: input.parentPath,
+        name: input.name,
+        size: bytes.byteLength,
+        requestId: resolvedRequestId,
+      },
+      responseType: "fs.entry.upload.response",
+      timeout: 0,
+      options: { skipQueue: true },
+    });
+
+    return this.sendFileTransfer({
+      requestId: resolvedRequestId,
+      requestType: "fs.entry.upload.request",
+      bytes,
+      metadata: {
+        mime: "application/octet-stream",
+        modifiedAt: new Date().toISOString(),
+        fileName: input.name,
+      },
+      chunkSize: input.chunkSize,
+      uploadTransport,
+      responsePromise,
+    });
+  }
+
+  /** Streams file bytes as transfer frames for a request whose response is already awaited. */
+  private async sendFileTransfer<Response>(input: {
+    requestId: string;
+    requestType: string;
+    bytes: Uint8Array;
+    metadata: { mime: string; modifiedAt: string; fileName: string };
+    chunkSize: number | undefined;
+    uploadTransport: DaemonTransport | null;
+    responsePromise: Promise<Response>;
+  }): Promise<Response> {
+    const { requestId: resolvedRequestId, bytes, uploadTransport, responsePromise } = input;
     let settled = false;
     void responsePromise.then(
       () => {
@@ -6385,11 +6457,11 @@ export class DaemonClientCore {
           opcode: FileTransferOpcode.FileBegin,
           requestId: resolvedRequestId,
           metadata: {
-            mime: input.mimeType,
+            mime: input.metadata.mime,
             size: bytes.byteLength,
             encoding: "binary",
-            modifiedAt,
-            fileName: input.fileName,
+            modifiedAt: input.metadata.modifiedAt,
+            fileName: input.metadata.fileName,
           },
         }),
       );
@@ -6424,7 +6496,7 @@ export class DaemonClientCore {
     let responseDeadline: ReturnType<typeof setTimeout> | null = null;
     try {
       const timeoutError = new DaemonConnectionError(
-        `No response to file.upload.request after ${DEFAULT_SESSION_RPC_TIMEOUT_MS}ms`,
+        `No response to ${input.requestType} after ${DEFAULT_SESSION_RPC_TIMEOUT_MS}ms`,
         "DAEMON_REQUEST_TIMEOUT",
       );
       responseDeadline = setTimeout(() => {

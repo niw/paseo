@@ -6,6 +6,7 @@ import {
   useState,
   type ReactElement,
   type ReactNode,
+  type RefCallback,
   type RefObject,
 } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -36,6 +37,7 @@ import {
   Folder,
   FolderPlus,
   RotateCw,
+  Upload,
 } from "lucide-react-native";
 import { MaterialFileIcon } from "@/components/material-file-icon";
 import {
@@ -69,6 +71,13 @@ import { useSessionStore } from "@/stores/session-store";
 import { useHostRuntimeClient, useHostRuntimeConnectionStatus } from "@/runtime/host-runtime";
 import { FileActionsContextMenuContent } from "@/components/file-actions-menu";
 import { ContextMenu, ContextMenuTrigger, useContextMenu } from "@/components/ui/context-menu";
+import { useFilePicker } from "@/hooks/use-file-picker";
+import type { SelectedFile } from "@/attachments/selected-file";
+import {
+  EXPLORER_DROP_DIRECTORY_DATA_KEY,
+  explorerDropDirectory,
+} from "@/file-explorer/drop-target";
+import { useExplorerFileDrop } from "@/file-explorer/use-explorer-file-drop";
 import { useFileExplorerActions } from "@/hooks/use-file-explorer-actions";
 import { buildWorkspaceExplorerStateKey } from "@/hooks/use-file-explorer-actions";
 import {
@@ -143,6 +152,7 @@ interface EntryRowActions {
   onAddToChat?: (path: string) => void;
   onOpenFileToSide?: (path: string) => void;
   onNewEntry?: (parentPath: string, kind: "file" | "directory") => void;
+  onUploadEntries?: (parentPath: string) => void;
   onRenameEntry?: (entry: ExplorerEntryRef) => void;
   onDuplicateEntry?: (entry: ExplorerEntryRef) => void;
   onDeleteEntry?: (entry: ExplorerEntryRef) => void;
@@ -155,6 +165,8 @@ interface TreeRowItemProps extends EntryRowActions {
   depth: number;
   isExpanded: boolean;
   isSelected: boolean;
+  /** Set while files dragged over the tree would land in this row's directory. */
+  isDropTarget: boolean;
   loading: boolean;
   /** Set on a filter match, which names the folder it is in instead of sitting under it. */
   parentDirectory?: string;
@@ -289,6 +301,17 @@ function EntryNameInputRow({
   );
 }
 
+/** Uploads into a directory row; a file row offers no upload. */
+function useDirectoryUploadAction(
+  entry: ExplorerEntryRef,
+  onUploadEntries: ((parentPath: string) => void) | undefined,
+): (() => void) | undefined {
+  const handleUpload = useCallback(() => {
+    onUploadEntries?.(entry.path);
+  }, [onUploadEntries, entry.path]);
+  return entry.kind === "directory" && onUploadEntries ? handleUpload : undefined;
+}
+
 function TreeRowItem({
   serverId,
   workspaceId,
@@ -296,6 +319,7 @@ function TreeRowItem({
   depth,
   isExpanded,
   isSelected,
+  isDropTarget,
   loading,
   parentDirectory,
   onRevealInFiles,
@@ -311,6 +335,7 @@ function TreeRowItem({
   onAddToChat,
   onOpenFileToSide,
   onNewEntry,
+  onUploadEntries,
   onCollapseDirectory,
   onRenameEntry,
   onDuplicateEntry,
@@ -341,14 +366,18 @@ function TreeRowItem({
     onSelectEntry(entry);
   }, [entry, onSelectEntry]);
   const accessibilityState = useMemo(() => ({ selected: isSelected }), [isSelected]);
+  const dropDataSet = useMemo(
+    () => ({ [EXPLORER_DROP_DIRECTORY_DATA_KEY]: explorerDropDirectory(entry) }),
+    [entry],
+  );
 
   const pressableStyle = useCallback(
     ({ hovered, pressed }: PressableStateCallbackType & { hovered?: boolean }) => [
       workspaceTreeRowStyles.row,
       { paddingLeft: treeRowPaddingLeft(depth) },
-      (Boolean(hovered) || pressed || isSelected) && workspaceTreeRowStyles.active,
+      (Boolean(hovered) || pressed || isSelected || isDropTarget) && workspaceTreeRowStyles.active,
     ],
-    [depth, isSelected],
+    [depth, isDropTarget, isSelected],
   );
 
   const handleCopy = useCallback(() => {
@@ -391,6 +420,8 @@ function TreeRowItem({
     onNewEntry?.(entry.path, "directory");
   }, [onNewEntry, entry.path]);
 
+  const handleUpload = useDirectoryUploadAction(entry, onUploadEntries);
+
   const handleCollapseDirectory = useCallback(() => {
     onCollapseDirectory?.(entry.path);
   }, [entry.path, onCollapseDirectory]);
@@ -418,6 +449,7 @@ function TreeRowItem({
         onHoverOut={hideNameHover}
         accessibilityState={accessibilityState}
         aria-selected={isSelected}
+        dataSet={dropDataSet}
         testID={testID}
       >
         <TreeIndentGuides depth={depth} />
@@ -457,6 +489,7 @@ function TreeRowItem({
         onRevealInFiles={onRevealInFiles ? handleRevealInFiles : undefined}
         onNewFile={onNewEntry ? handleNewFile : undefined}
         onNewFolder={onNewEntry ? handleNewFolder : undefined}
+        onUpload={handleUpload}
         onCollapseFolder={isDirectory && isExpanded ? handleCollapseDirectory : undefined}
         onRename={onRenameEntry ? handleRename : undefined}
         onDuplicate={onDuplicateEntry ? handleDuplicate : undefined}
@@ -508,6 +541,7 @@ export function FileExplorerPane({
     requestDirectoryListing,
     invalidateDirectoryListings,
     createEntry,
+    uploadFiles,
     renameEntry,
     duplicateEntry,
     deleteEntry,
@@ -541,6 +575,11 @@ export function FileExplorerPane({
   const fsEntryDuplicateEnabled = useSessionStore(
     (state) => state.sessions[serverId]?.serverInfo?.features?.fsEntryDuplicate === true,
   );
+  // COMPAT(fsEntryUpload): added in v0.13.0, remove gate after 2027-04-21.
+  const fsEntryUploadEnabled = useSessionStore(
+    (state) => state.sessions[serverId]?.serverInfo?.features?.fsEntryUpload === true,
+  );
+  const { pickFiles } = useFilePicker();
   const [pendingEdit, setPendingEdit] = useState<ExplorerPendingEdit | null>(null);
   const filterQuery = useFileFilterQuery(workspaceStateKey);
   const refreshFilterResults = useRefreshFileFilterResults(serverId);
@@ -718,6 +757,28 @@ export function FileExplorerPane({
     [fileActions],
   );
 
+  const expandParentDirectory = useCallback(
+    (parentPath: string) => {
+      if (!workspaceStateKey || parentPath === ".") {
+        return;
+      }
+      setExpandedPathsForWorkspace(workspaceStateKey, (currentPaths) =>
+        setExpandedDirectoryPath({
+          currentExpandedPaths: currentPaths,
+          directoryPath: parentPath,
+          expanded: true,
+        }),
+      );
+      if (!directories.has(parentPath)) {
+        void requestDirectoryListing(parentPath, {
+          recordHistory: false,
+          setCurrentPath: false,
+        });
+      }
+    },
+    [directories, requestDirectoryListing, setExpandedPathsForWorkspace, workspaceStateKey],
+  );
+
   const handleNewEntry = useCallback(
     (parentPath: string, kind: "file" | "directory") => {
       if (!workspaceStateKey) {
@@ -725,25 +786,69 @@ export function FileExplorerPane({
       }
       // The name is typed into a draft row in the tree.
       clearFileFilter(workspaceStateKey);
-      if (parentPath !== ".") {
-        setExpandedPathsForWorkspace(workspaceStateKey, (currentPaths) =>
-          setExpandedDirectoryPath({
-            currentExpandedPaths: currentPaths,
-            directoryPath: parentPath,
-            expanded: true,
-          }),
-        );
-        if (!directories.has(parentPath)) {
-          void requestDirectoryListing(parentPath, {
-            recordHistory: false,
-            setCurrentPath: false,
-          });
-        }
-      }
+      expandParentDirectory(parentPath);
       setPendingEdit({ type: "create", parentPath, kind });
     },
-    [directories, requestDirectoryListing, setExpandedPathsForWorkspace, workspaceStateKey],
+    [expandParentDirectory, workspaceStateKey],
   );
+
+  const uploadSelectedFiles = useCallback(
+    async (parentPath: string, files: SelectedFile[]) => {
+      try {
+        expandParentDirectory(parentPath);
+        const outcomes = await uploadFiles({ parentPath, files });
+        if (!outcomes) {
+          return;
+        }
+        const failures = outcomes.flatMap((outcome) =>
+          outcome.status === "failed" ? [outcome.error] : [],
+        );
+        const lastUploaded = outcomes.findLast((outcome) => outcome.status === "uploaded");
+        if (lastUploaded?.status === "uploaded") {
+          selectExplorerEntry(lastUploaded.path);
+          void refreshFilterResults();
+        }
+        if (failures.length > 0) {
+          toast.error(failures.join("\n"));
+          return;
+        }
+        toast.show(t("workspace.fileExplorer.uploaded"), { variant: "success" });
+      } catch (cause) {
+        toast.error(
+          cause instanceof Error ? cause.message : t("workspace.fileExplorer.errors.uploadFailed"),
+        );
+      }
+    },
+    [expandParentDirectory, refreshFilterResults, selectExplorerEntry, t, toast, uploadFiles],
+  );
+
+  const handleUploadEntries = useCallback(
+    async (parentPath: string) => {
+      try {
+        const files = await pickFiles();
+        if (files) {
+          await uploadSelectedFiles(parentPath, files);
+        }
+      } catch (cause) {
+        toast.error(
+          cause instanceof Error ? cause.message : t("workspace.fileExplorer.errors.uploadFailed"),
+        );
+      }
+    },
+    [pickFiles, t, toast, uploadSelectedFiles],
+  );
+
+  const handleDropFiles = useCallback(
+    (parentPath: string, files: SelectedFile[]) => {
+      void uploadSelectedFiles(parentPath, files);
+    },
+    [uploadSelectedFiles],
+  );
+  const explorerFileDrop = useExplorerFileDrop({
+    enabled: fsEntryUploadEnabled,
+    onDrop: handleDropFiles,
+  });
+  const dropTargetDirectory = explorerFileDrop.targetDirectory;
 
   const handleEditCancel = useCallback(() => {
     setPendingEdit(null);
@@ -1057,6 +1162,7 @@ export function FileExplorerPane({
       onAddToChat,
       onOpenFileToSide,
       onNewEntry: fsEntryOpsEnabled ? handleNewEntry : undefined,
+      onUploadEntries: fsEntryUploadEnabled ? handleUploadEntries : undefined,
       onRenameEntry: fsEntryOpsEnabled ? handleRenameEntry : undefined,
       onDuplicateEntry: fsEntryDuplicateEnabled ? handleDuplicateEntry : undefined,
       onDeleteEntry: fsEntryOpsEnabled ? handleDeleteEntry : undefined,
@@ -1065,6 +1171,7 @@ export function FileExplorerPane({
       fileActions,
       fsEntryDuplicateEnabled,
       fsEntryOpsEnabled,
+      fsEntryUploadEnabled,
       handleDeleteEntry,
       handleDownloadEntry,
       handleDuplicateEntry,
@@ -1074,6 +1181,7 @@ export function FileExplorerPane({
       handleRenameEntry,
       handleRevealEntry,
       handleSelectEntry,
+      handleUploadEntries,
       onAddToChat,
       onOpenFileToSide,
       openDirectoryInEditor,
@@ -1111,6 +1219,7 @@ export function FileExplorerPane({
           index={info.index}
           expandedPaths={expandedPaths}
           selectedEntryPath={selectedEntryPath}
+          dropTargetDirectory={dropTargetDirectory}
           isDirectoryLoading={isDirectoryLoading}
           actions={rowActions}
           onCollapseDirectory={handleCollapseDirectory}
@@ -1118,6 +1227,7 @@ export function FileExplorerPane({
       );
     },
     [
+      dropTargetDirectory,
       expandedPaths,
       handleCollapseDirectory,
       handleDraftCommit,
@@ -1161,6 +1271,7 @@ export function FileExplorerPane({
           depth={0}
           isExpanded={false}
           isSelected={selectedEntryPath === match.path}
+          isDropTarget={false}
           loading={false}
           testID={`file-filter-row-${index}`}
         />
@@ -1223,6 +1334,9 @@ export function FileExplorerPane({
         showBackFromError={showBackFromError}
         listRows={listRows}
         onNewEntryAtRoot={fsEntryOpsEnabled ? handleNewEntry : undefined}
+        onUploadAtRoot={fsEntryUploadEnabled ? handleUploadEntries : undefined}
+        dropTargetRef={explorerFileDrop.ref}
+        isRootDropTarget={dropTargetDirectory === "."}
         currentSortLabel={currentSortLabel}
         isRefreshFetching={isRefreshFetching}
         treeListRef={treeListRef}
@@ -1258,9 +1372,13 @@ function isFileExplorerRowTarget(target: unknown): boolean {
 function RootCreationContextTarget({
   children,
   enabled,
+  dropTargetRef,
+  isDropTarget,
 }: {
   children: ReactNode;
   enabled: boolean;
+  dropTargetRef?: RefCallback<View>;
+  isDropTarget: boolean;
 }) {
   const contextMenu = useContextMenu();
   const handleContextMenu = useCallback(
@@ -1284,7 +1402,8 @@ function RootCreationContextTarget({
   return (
     <View
       {...{ onContextMenu: handleContextMenu }}
-      style={styles.rootContextTarget}
+      ref={dropTargetRef}
+      style={[styles.rootContextTarget, isDropTarget && styles.rootDropTarget]}
       testID="files-empty-area"
     >
       {children}
@@ -1305,6 +1424,9 @@ interface FileExplorerPaneContentProps {
   showBackFromError: boolean;
   listRows: ExplorerListRow[];
   onNewEntryAtRoot?: (parentPath: string, kind: "file" | "directory") => void;
+  onUploadAtRoot?: (parentPath: string) => void;
+  dropTargetRef?: RefCallback<View>;
+  isRootDropTarget: boolean;
   currentSortLabel: string;
   isRefreshFetching: boolean;
   treeListRef: RefObject<FlatList<ExplorerListRow> | null>;
@@ -1335,6 +1457,9 @@ function FileExplorerPaneContent(props: FileExplorerPaneContentProps) {
     showBackFromError,
     listRows,
     onNewEntryAtRoot,
+    onUploadAtRoot,
+    dropTargetRef,
+    isRootDropTarget,
     currentSortLabel,
     isRefreshFetching,
     treeListRef,
@@ -1358,6 +1483,9 @@ function FileExplorerPaneContent(props: FileExplorerPaneContentProps) {
   const handleNewFolderAtRoot = useCallback(() => {
     onNewEntryAtRoot?.(".", "directory");
   }, [onNewEntryAtRoot]);
+  const handleUploadAtRoot = useCallback(() => {
+    onUploadAtRoot?.(".");
+  }, [onUploadAtRoot]);
 
   const hiddenFilesToggleAccessibilityLabel = showHiddenFiles
     ? t("workspace.fileExplorer.actions.hideHiddenFiles")
@@ -1441,6 +1569,20 @@ function FileExplorerPaneContent(props: FileExplorerPaneContentProps) {
               </ToolbarButton>
             </>
           ) : null}
+          {onUploadAtRoot ? (
+            <ToolbarButton
+              label={t("workspace.fileActions.upload")}
+              compact={isCompact}
+              hitSlop={8}
+              testID="files-upload"
+              onPress={handleUploadAtRoot}
+            >
+              <Upload
+                size={paneContentToolbarIconSize(isCompact)}
+                color={theme.colors.foregroundExtraMuted}
+              />
+            </ToolbarButton>
+          ) : null}
           <ToolbarButton
             label={hiddenFilesToggleAccessibilityLabel}
             selected={!showHiddenFiles}
@@ -1504,7 +1646,11 @@ function FileExplorerPaneContent(props: FileExplorerPaneContentProps) {
         />
       ) : (
         <ContextMenu>
-          <RootCreationContextTarget enabled={Boolean(onNewEntryAtRoot)}>
+          <RootCreationContextTarget
+            enabled={Boolean(onNewEntryAtRoot || onUploadAtRoot)}
+            dropTargetRef={dropTargetRef}
+            isDropTarget={isRootDropTarget}
+          >
             {listRows.length === 0 ? (
               <View style={styles.centerState}>
                 <Text style={styles.emptyText}>{emptyLabel}</Text>
@@ -1531,11 +1677,12 @@ function FileExplorerPaneContent(props: FileExplorerPaneContentProps) {
             )}
             {listRows.length > 0 ? scrollbar.overlay : null}
           </RootCreationContextTarget>
-          {onNewEntryAtRoot ? (
+          {onNewEntryAtRoot || onUploadAtRoot ? (
             <FileActionsContextMenuContent
               fileKind="directory"
-              onNewFile={handleNewFileAtRoot}
-              onNewFolder={handleNewFolderAtRoot}
+              onNewFile={onNewEntryAtRoot ? handleNewFileAtRoot : undefined}
+              onNewFolder={onNewEntryAtRoot ? handleNewFolderAtRoot : undefined}
+              onUpload={onUploadAtRoot ? handleUploadAtRoot : undefined}
               testIDPrefix="files-empty-area"
             />
           ) : null}
@@ -1648,6 +1795,7 @@ function TreeRowDispatcher({
   index,
   expandedPaths,
   selectedEntryPath,
+  dropTargetDirectory,
   isDirectoryLoading,
   actions,
   onCollapseDirectory,
@@ -1658,6 +1806,7 @@ function TreeRowDispatcher({
   index: number;
   expandedPaths: Set<string>;
   selectedEntryPath: string | null;
+  dropTargetDirectory: string | null;
   isDirectoryLoading: (path: string) => boolean;
   actions: EntryRowActions;
   onCollapseDirectory: (path: string) => void;
@@ -1674,6 +1823,7 @@ function TreeRowDispatcher({
       depth={row.depth}
       isExpanded={isDirectory && expandedPaths.has(entry.path)}
       isSelected={selectedEntryPath === entry.path}
+      isDropTarget={isDirectory && dropTargetDirectory === entry.path}
       loading={isDirectory && isDirectoryLoading(entry.path)}
       onCollapseDirectory={onCollapseDirectory}
       testID={`file-explorer-row-${index}`}
@@ -1845,6 +1995,9 @@ const styles = StyleSheet.create((theme) => ({
   rootContextTarget: {
     flex: 1,
     minHeight: 0,
+  },
+  rootDropTarget: {
+    backgroundColor: theme.colors.surfaceSidebarHover,
   },
   centerState: {
     flex: 1,
