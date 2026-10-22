@@ -1,3 +1,4 @@
+import { MAX_MEDIA_PREVIEW_BYTES, mediaTypeForPath } from "@/file-pane/media";
 import type { DaemonClient, FileReadResult } from "@getpaseo/client/internal/daemon-client";
 import type { FileVersion } from "@getpaseo/protocol/messages";
 import { createAssistantImageFilePreviewAttachmentId } from "@/assistant-image/acquisition-cache";
@@ -119,6 +120,7 @@ async function readCachedOrRemoteFile(options: {
   findAttachment: (input: FindAttachmentInput) => Promise<AttachmentMetadata | null>;
   readCachedBytes: (attachment: AttachmentMetadata) => Promise<Uint8Array>;
   persistedByBytes: WeakMap<Uint8Array, AttachmentMetadata>;
+  maxBytes?: number;
 }): Promise<{ file: FileReadResult; fromCache: boolean }> {
   const {
     client,
@@ -128,16 +130,16 @@ async function readCachedOrRemoteFile(options: {
     findAttachment,
     readCachedBytes,
     persistedByBytes,
+    maxBytes,
   } = options;
   const verified = cacheTarget
     ? await loadVerifiedCachedFile({ cacheTarget, fileCache, findAttachment })
     : null;
 
-  const conditional = await client.readFileConditional(
-    target.cwd,
-    target.path,
-    verified && cacheTarget ? { ifRevision: verified.cached.revision } : undefined,
-  );
+  const conditional = await client.readFileConditional(target.cwd, target.path, {
+    ...(verified && cacheTarget ? { ifRevision: verified.cached.revision } : {}),
+    maxBytes,
+  });
   if (conditional.status === "modified") {
     const { status: _status, ...modifiedFile } = conditional;
     return { file: modifiedFile, fromCache: false };
@@ -167,7 +169,7 @@ async function readCachedOrRemoteFile(options: {
     await fileCache.delete(cacheTarget);
   }
 
-  const fullConditional = await client.readFileConditional(target.cwd, target.path);
+  const fullConditional = await client.readFileConditional(target.cwd, target.path, { maxBytes });
   if (fullConditional.status !== "modified") {
     throw new Error("File unavailable.");
   }
@@ -237,6 +239,7 @@ export function createDaemonFileSession(
         findAttachment,
         readCachedBytes,
         persistedByBytes,
+        maxBytes: mediaTypeForPath(target.path) ? MAX_MEDIA_PREVIEW_BYTES : undefined,
       });
       if (cacheTarget && !fromCache) {
         await persistReadImageFileCache({
@@ -264,6 +267,7 @@ export function createDaemonFileSession(
       });
     },
     async createUrl({ target, bytes, mimeType }) {
+      mimeType = mediaTypeForPath(target.path)?.mimeType ?? mimeType;
       const attachment =
         persistedByBytes.get(bytes) ??
         (await persistAttachment({
