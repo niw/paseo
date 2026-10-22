@@ -608,6 +608,9 @@ export const INBOUND_SCOPE_CHECKERS: {
   "fs.entry.delete.request": fsSingle,
   "fs.entry.duplicate.request": fsSingle,
   "fs.entry.rename.request": checkFsRename,
+  // NOTE: Binary frames follow the request at once and need it registered, so it cannot wait for
+  // an async path check, and admitting it unchecked would let a scoped session write anywhere.
+  "fs.entry.upload.request": "deny_scoped",
   "fs.file.subscribe.request": fileRead,
   "fs.file.unsubscribe.request": "unrestricted",
   "fs.file.write.request": fsSingle,
@@ -1083,6 +1086,7 @@ const OUTBOUND_FILTERS: {
   "fs.entry.delete.response": "unrestricted",
   "fs.entry.duplicate.response": "unrestricted",
   "fs.entry.rename.response": "unrestricted",
+  "fs.entry.upload.response": "unrestricted",
   "fs.file.subscribe.response": "unrestricted",
   "fs.file.unsubscribe.response": "unrestricted",
   "fs.file.update": (msg, ctx) =>
