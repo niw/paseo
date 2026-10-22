@@ -1,5 +1,11 @@
 # Development
 
+## Installing dependencies
+
+Run `make install` or `npm ci` with npm 12 (the version is recorded in `package.json`). The project's `.npmrc` overrides a user-level `ignore-scripts=true`, so root lifecycle scripts and build hooks run. Dependency scripts need approval in `package.json`'s `allowScripts` policy, and `strict-allow-scripts` stops installation when a dependency needs review. Review changed dependencies before updating their version-pinned approvals.
+
+Git hooks are not installed: the root `prepare` hook is removed and Lefthook's own install script is denied.
+
 ## Dev ports and `PASEO_HOME`
 
 | Surface                                    | Default endpoint        | State directory     |
@@ -41,6 +47,16 @@ npm run build:app-deps     # client, highlight, expo-two-way-audio, plugin
 ```
 
 `packages/app/metro.config.cjs` disables Watchman intentionally; distro Watchman differences break production exports.
+
+## Running this checkout's daemon on another host
+
+`make cli-build` writes `artifacts/paseo-cli-<version>-<commit>.tgz` with the CLI, the daemon it runs, and the bundled daemon web UI. Copy it to the host and run:
+
+```bash
+npx -y ./paseo-cli-<version>-<commit>.tgz daemon restart
+```
+
+The checkout carries the published version number, so a plain `@getpaseo/cli` tarball would pull its sibling packages from the registry. The tarball bundles the `@getpaseo/*` packages instead. npm never installs the dependencies of bundled packages, so `scripts/pack-cli-bundle.mjs` declares them on the tarball itself, pinned to versions this checkout installed, and bundles a private copy where the packages need conflicting versions (server and plugin need different `@agentclientprotocol/sdk` majors). The other dependencies install on the host, so native modules such as `node-pty` match its platform.
 
 ## Dependency patches and overrides
 
