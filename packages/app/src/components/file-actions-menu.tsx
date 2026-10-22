@@ -16,6 +16,7 @@ import MessageSquarePlus from "lucide-react-native/icons/message-square-plus";
 import Pencil from "lucide-react-native/icons/pencil";
 import Trash2 from "lucide-react-native/icons/trash";
 import Undo2 from "lucide-react-native/icons/undo-2";
+import Upload from "lucide-react-native/icons/upload";
 import { useTranslation } from "react-i18next";
 import { ICON_SIZE, type Theme } from "@/styles/theme";
 import {
@@ -64,6 +65,7 @@ interface FileActionsContextMenuContentProps {
   onAddToChat?: () => void;
   onNewFile?: () => void;
   onNewFolder?: () => void;
+  onUpload?: () => void;
   onCollapseFolder?: () => void;
   onRename?: () => void;
   onDuplicate?: () => void;
@@ -92,6 +94,7 @@ export function FileActionsContextMenuContent({
   onAddToChat,
   onNewFile,
   onNewFolder,
+  onUpload,
   onCollapseFolder,
   onRename,
   onDuplicate,
@@ -132,6 +135,15 @@ export function FileActionsContextMenuContent({
             label: t("workspace.fileActions.newFolder"),
             icon: FolderPlus,
             onSelect: onNewFolder,
+          }
+        : null,
+      onUpload
+        ? {
+            key: "upload",
+            group: "create",
+            label: t("workspace.fileActions.upload"),
+            icon: Upload,
+            onSelect: onUpload,
           }
         : null,
       onCollapseFolder
@@ -272,6 +284,7 @@ export function FileActionsContextMenuContent({
     openInEditorAction,
     onOpenToSide,
     onRename,
+    onUpload,
     onReveal,
     onRevealInFiles,
     onRevert,
