@@ -71,6 +71,25 @@ export interface PushNotifications {
   ): Promise<void>;
 }
 
+/** The push token file in `PASEO_HOME`. */
+export const PUSH_TOKENS_FILE_NAME = "push-tokens.json";
+
+/**
+ * Push notifications for `daemon.push.enabled: false`. They record the tokens apps register but
+ * never deliver, so nothing reaches exp.host.
+ */
+export function createDisabledPushNotifications(options: {
+  logger: pino.Logger;
+  filePath: string;
+}): PushNotifications {
+  return createPushNotifications({
+    ...options,
+    deliver: async () => {
+      options.logger.debug("Push notifications are disabled; set daemon.push.enabled to send them");
+    },
+  });
+}
+
 export function createPushNotifications(options: {
   logger: pino.Logger;
   filePath: string;

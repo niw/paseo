@@ -193,7 +193,11 @@ import type { PluginNotificationDelivery } from "./plugins/notifications.js";
 import { createPluginClientId, isPluginClientId } from "./plugins/plugin-session-identity.js";
 import type { WorkspaceAutoName } from "./workspace-auto-name.js";
 import { deriveProjectSlug } from "./workspace-git-metadata.js";
-import { createPushNotifications, type PushNotifications } from "./push/index.js";
+import {
+  createPushNotifications,
+  PUSH_TOKENS_FILE_NAME,
+  type PushNotifications,
+} from "./push/index.js";
 import {
   Notifications,
   type NotificationClient,
@@ -1397,7 +1401,7 @@ export class VoiceAssistantWebSocketServer {
         push ??
         createPushNotifications({
           logger: this.logger.child({ module: "push" }),
-          filePath: join(this.paseoHome, "push-tokens.json"),
+          filePath: join(this.paseoHome, PUSH_TOKENS_FILE_NAME),
         }),
       access: this.accessService,
       getAccessPlugins: () => {

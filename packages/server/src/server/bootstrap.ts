@@ -201,7 +201,11 @@ import { createRelayControl } from "./relay-control.js";
 import { createRelayRuntime } from "./relay-runtime.js";
 import { resolveRelayLocks, resolveRelayRuntimeConfig } from "./relay-settings.js";
 import { admitSecuredRelaySocket } from "./websocket/secure-relay-ingress.js";
-import type { PushNotifications } from "./push/index.js";
+import {
+  createDisabledPushNotifications,
+  PUSH_TOKENS_FILE_NAME,
+  type PushNotifications,
+} from "./push/index.js";
 import { getOrCreateServerId } from "./server-id.js";
 import { resolveDaemonVersion } from "./daemon-version.js";
 import type { AgentClient, AgentProvider } from "./agent/agent-sdk-types.js";
@@ -422,6 +426,8 @@ export interface PaseoDaemonConfig {
   mcpInjectIntoAgents?: boolean;
   usageEnabled?: boolean;
   browserToolsEnabled?: boolean;
+  /** Sends push notifications through Expo's push service. `false` keeps the daemon off exp.host. */
+  pushEnabled?: boolean;
   git?: {
     maxProcessesPerSecond: number;
     maxProcessConcurrency: number;
@@ -524,6 +530,18 @@ export interface PaseoDaemonDependencies {
     daemonStatusRpc?: boolean;
     relayConfig?: boolean;
   };
+}
+
+/** Undefined leaves the WebSocket server on its default push notifications, which use Expo. */
+function resolvePushNotifications(
+  config: Pick<PaseoDaemonConfig, "pushNotifications" | "pushEnabled" | "paseoHome">,
+  logger: Logger,
+): PushNotifications | undefined {
+  if (config.pushNotifications || config.pushEnabled !== false) return config.pushNotifications;
+  return createDisabledPushNotifications({
+    logger: logger.child({ module: "push" }),
+    filePath: path.join(config.paseoHome, PUSH_TOKENS_FILE_NAME),
+  });
 }
 
 function resolveBuiltinPluginLoader(dependencies: PaseoDaemonDependencies): BuiltinPluginLoader {
@@ -2517,7 +2535,7 @@ async function assemblePaseoDaemon({
               orchestrationSkills,
               workspaceLabelService,
               workspaceArchiveOperations,
-              config.pushNotifications,
+              resolvePushNotifications(config, logger),
               tunnelManager,
               agentMessageQueueStore,
               mcpServer,
