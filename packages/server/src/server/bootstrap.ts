@@ -176,7 +176,11 @@ import { applyTerminalAgentHookSetting } from "../terminal/agent-hooks/terminal-
 import { loadOrCreateDaemonKeyPair } from "./daemon-keypair.js";
 import { createRelayRuntime, type RelayRuntime } from "./relay-runtime.js";
 import { admitSecuredRelaySocket } from "./websocket/secure-relay-ingress.js";
-import type { PushNotifications, PushNotificationSender } from "./push/index.js";
+import {
+  disabledPushNotificationSender,
+  type PushNotifications,
+  type PushNotificationSender,
+} from "./push/index.js";
 import { getOrCreateServerId } from "./server-id.js";
 import { resolveDaemonVersion } from "./daemon-version.js";
 import type { AgentClient, AgentProvider } from "./agent/agent-sdk-types.js";
@@ -377,6 +381,8 @@ export interface PaseoDaemonConfig {
   mcpInjectIntoAgents?: boolean;
   usageEnabled?: boolean;
   browserToolsEnabled?: boolean;
+  /** Sends push notifications through Expo's push service. `false` keeps the daemon off exp.host. */
+  pushEnabled?: boolean;
   git?: {
     maxProcessesPerSecond: number;
     maxProcessConcurrency: number;
@@ -473,6 +479,15 @@ export interface PaseoDaemonDependencies {
     daemonStatusRpc?: boolean;
     relayConfig?: boolean;
   };
+}
+
+/** Undefined leaves the session on its default sender, Expo's push service. */
+function resolvePushNotificationSender(
+  config: Pick<PaseoDaemonConfig, "pushNotificationSender" | "pushEnabled">,
+  logger: Logger,
+): PushNotificationSender | undefined {
+  if (config.pushNotificationSender) return config.pushNotificationSender;
+  return config.pushEnabled ? undefined : disabledPushNotificationSender(logger);
 }
 
 function resolveBuiltinPluginLoader(dependencies: PaseoDaemonDependencies): BuiltinPluginLoader {
@@ -2031,7 +2046,7 @@ async function assemblePaseoDaemon({
                 scriptHealthMonitor.getHealthForScript(workspaceId, scriptName),
               workspaceGitService,
               github,
-              config.pushNotificationSender,
+              resolvePushNotificationSender(config, logger),
               providerSnapshotManager,
               {
                 listen: formatListenTarget(boundListenTarget ?? listenTarget),
