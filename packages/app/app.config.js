@@ -7,6 +7,7 @@ const withAndroidOptionalCamera = require("./plugins/with-android-optional-camer
 const withAndroidProfileable = require("./plugins/with-android-profileable");
 const withAndroidSplashWindowBackground = require("./plugins/with-android-splash-window-background");
 const withFdroidAutolinking = require("./plugins/with-fdroid-autolinking");
+const removeIosPushEntitlement = require("./plugins/remove-ios-push-entitlement");
 const withPasteInput = require("./plugins/with-paste-input");
 const withAndroidScroll = require("./modules/paseo-scroll/app.plugin");
 const withAndroidDisplayMetrics = require("./modules/paseo-display-metrics/app.plugin");
@@ -117,7 +118,7 @@ export default {
         NSMicrophoneUsageDescription: "This app needs access to the microphone for voice commands.",
         ITSAppUsesNonExemptEncryption: false,
       },
-      bundleIdentifier: variant.packageId,
+      bundleIdentifier: process.env.IOS_BUNDLE_ID || variant.packageId,
       ...(variant.googleServiceInfoPlist
         ? { googleServicesFile: variant.googleServiceInfoPlist }
         : {}),
@@ -166,6 +167,7 @@ export default {
         },
       ],
       withAndroidSplashWindowBackground,
+      removeIosPushEntitlement,
       ...buildProfile.notificationPlugins,
       "expo-audio",
       [
@@ -187,6 +189,7 @@ export default {
           },
         },
       ],
+      withPasteInput.withPasteInputScene,
       ...buildProfile.fdroidPlugins,
       ...(isProfileBuild || isWatchdogBuild ? [withAndroidProfileable] : []),
     ],
