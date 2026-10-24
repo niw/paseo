@@ -77,6 +77,14 @@ Use range-qualified overrides (`{ "semver@^5": "5.7.2" }`) inside a parent overr
 - Simulator.app is hidden every 250 ms by design.
 - If `xcrun simctl` reports `unable to find utility "simctl"`, run `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`.
 
+## Local iOS builds
+
+- `make ios-simulator IOS_BUNDLE_ID=com.example.paseo` builds a bundled Release app without Metro and runs it in the simulator. `make ios-simulator-build` builds without starting the simulator.
+- `make ios-build IOS_BUNDLE_ID=com.example.paseo IOS_TEAM_ID=ABCDEFGHIJ IOS_PROVISIONING_PROFILE="My Development Profile"` writes a device IPA to `packages/app/build/ios/ipa/Paseo.ipa`. It needs an Apple Development certificate and a development profile that covers the bundle ID and the devices.
+- Prebuild runs with `--no-clean`, because Expo SDK 57 otherwise deletes the iOS project and Pods on every run. Run `make ios-clean` to regenerate them.
+- `make install-cocoapods` installs CocoaPods into the checkout's `./.gem`, and the iOS Make builds set `GEM_HOME` and `PATH` to use it. Ruby and `gem` must already be on `PATH`.
+- `IOS_BUNDLE_ID` also works with Expo directly. It sets the full iOS identifier, without a development suffix and without changing the Android package.
+
 ## Playwright MCP and web deploys
 
 - Do not use browser back/forward in Playwright MCP; click UI elements or call `browser_navigate` with the full URL.

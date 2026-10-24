@@ -8,6 +8,7 @@ const withAndroidProfileable = require("./plugins/with-android-profileable");
 const withAndroidSplashWindowBackground = require("./plugins/with-android-splash-window-background");
 const withAndroidTransparentNavigationBar = require("./plugins/with-android-transparent-navigation-bar");
 const withFdroidAutolinking = require("./plugins/with-fdroid-autolinking");
+const removeIosPushEntitlement = require("./plugins/remove-ios-push-entitlement");
 const withPasteInput = require("./plugins/with-paste-input");
 const withAndroidScroll = require("./modules/paseo-scroll/app.plugin");
 const withAndroidDisplayMetrics = require("./modules/paseo-display-metrics/app.plugin");
@@ -125,6 +126,11 @@ function resolveVariant(appVariant, isAndroidNightly) {
   return variants[appVariant] ?? variants.production;
 }
 
+/** A local iOS build signs with its own bundle ID, such as one its provisioning profile allows. */
+function resolveIosBundleIdentifier(variant) {
+  return process.env.IOS_BUNDLE_ID || variant.packageId;
+}
+
 module.exports = ({ config } = {}) => {
   const appVariant = process.env.APP_VARIANT ?? "production";
   const isFdroidBuild = process.env.PASEO_FDROID_BUILD === "1";
@@ -162,7 +168,7 @@ module.exports = ({ config } = {}) => {
         NSMicrophoneUsageDescription: "This app needs access to the microphone for voice commands.",
         ITSAppUsesNonExemptEncryption: false,
       },
-      bundleIdentifier: variant.packageId,
+      bundleIdentifier: resolveIosBundleIdentifier(variant),
       ...(variant.googleServiceInfoPlist
         ? { googleServicesFile: variant.googleServiceInfoPlist }
         : {}),
@@ -217,6 +223,7 @@ module.exports = ({ config } = {}) => {
       ],
       withAndroidSplashWindowBackground,
       withAndroidTransparentNavigationBar,
+      removeIosPushEntitlement,
       ...buildProfile.notificationPlugins,
       "expo-audio",
       [
@@ -240,6 +247,7 @@ module.exports = ({ config } = {}) => {
           },
         },
       ],
+      withPasteInput.withPasteInputScene,
       ...buildProfile.fdroidPlugins,
       ...(isProfileBuild || isWatchdogBuild ? [withAndroidProfileable] : []),
     ],
