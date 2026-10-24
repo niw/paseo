@@ -8,15 +8,15 @@ import BookOpen from "lucide-react-native/icons/book-open";
 import Copy from "lucide-react-native/icons/copy";
 import RotateCw from "lucide-react-native/icons/rotate-cw";
 import TriangleAlert from "lucide-react-native/icons/triangle-alert";
-import { StyleSheet, useUnistyles } from "react-native-unistyles";
+import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { PaseoLogo } from "@/components/icons/paseo-logo";
 import { Button } from "@/components/ui/button";
+import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { getDesktopDaemonLogs, type DesktopDaemonLogs } from "@/desktop/daemon/desktop-daemon";
 import { TitlebarDragSurface } from "@/components/desktop/titlebar-drag-surface";
-import { isWeb } from "@/constants/platform";
+import { isNative, isWeb } from "@/constants/platform";
 import { useNativeSplashHold } from "@/native-splash";
 import { CODE_SURFACE_DATASET } from "@/styles/code-surface";
-import { StartupSplashLogo } from "./startup-splash-logo";
 
 interface StartupSplashScreenProps {
   bootstrapState?: {
@@ -27,109 +27,124 @@ interface StartupSplashScreenProps {
 
 const DOCS_URL = "https://paseo.sh/docs";
 
+const SplashSpinner = withUnistyles(LoadingSpinner, (theme, rt) => {
+  const nativeColor = rt.colorScheme === "dark" ? "#ffffff" : "#000000";
+  return { color: isNative ? nativeColor : theme.colors.foregroundMuted };
+});
+const ThemedCopy = withUnistyles(Copy, (theme) => ({ color: theme.colors.foreground }));
+const ThemedTriangleAlert = withUnistyles(TriangleAlert, (theme) => ({
+  color: theme.colors.foreground,
+}));
+const ThemedBookOpen = withUnistyles(BookOpen, (theme) => ({ color: theme.colors.foreground }));
+const ThemedRotateCw = withUnistyles(RotateCw, (theme) => ({ color: theme.colors.palette.white }));
+
 function openDocs(): void {
   void openExternalUrl(DOCS_URL);
 }
 
-const styles = StyleSheet.create((theme) => ({
-  container: {
-    position: "relative",
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: theme.colors.surface0,
-    paddingHorizontal: theme.spacing[8],
-    paddingVertical: theme.spacing[8],
-  },
-  errorScreen: {
-    position: "relative",
-    flex: 1,
-    backgroundColor: theme.colors.surface0,
-  },
-  errorScrollView: {
-    flex: 1,
-    ...(isWeb
-      ? {
-          overflowX: "auto",
-          overflowY: "auto",
-          WebkitAppRegion: "no-drag",
-        }
-      : null),
-  },
-  errorScrollContent: {
-    flexGrow: 1,
-    alignItems: "center",
-    justifyContent: "flex-start",
-    paddingHorizontal: theme.spacing[8],
-    paddingVertical: theme.spacing[8],
-    paddingTop: theme.spacing[16],
-  },
-  errorContent: {
-    alignItems: "stretch",
-    maxWidth: 720,
-    width: "100%",
-    gap: theme.spacing[6],
-  },
-  errorHeader: {
-    alignItems: "flex-start",
-  },
-  title: {
-    color: theme.colors.foreground,
-    fontSize: theme.fontSize.base,
-    fontWeight: theme.fontWeight.semibold,
-    textAlign: "left",
-  },
-  errorDescription: {
-    color: theme.colors.foregroundMuted,
-    fontSize: theme.fontSize.base,
-    lineHeight: 22,
-  },
-  errorMessage: {
-    color: theme.colors.destructive,
-    fontSize: theme.fontSize.code,
-    lineHeight: 20,
-    fontFamily: theme.fontFamily.mono,
-  },
-  logsMeta: {
-    color: theme.colors.foregroundMuted,
-    fontSize: theme.fontSize.base,
-  },
-  logsContainer: {
-    height: 200,
-    borderRadius: theme.borderRadius.xl,
-    backgroundColor: theme.colors.surface1,
-    borderWidth: theme.borderWidth[1],
-    borderColor: theme.colors.border,
-    overflow: "hidden",
-  },
-  logsScroll: {
-    flexGrow: 0,
-  },
-  logsContent: {
-    padding: theme.spacing[4],
-  },
-  logsText: {
-    fontFamily: theme.fontFamily.mono,
-    fontSize: theme.fontSize.code,
-    color: theme.colors.foreground,
-    lineHeight: 18,
-    ...(isWeb
-      ? {
-          whiteSpace: "pre",
-          overflowWrap: "normal",
-        }
-      : null),
-  },
-  actionRow: {
-    flexDirection: "row",
-    gap: theme.spacing[3],
-    flexWrap: "wrap",
-  },
-}));
+const styles = StyleSheet.create((theme, rt) => {
+  // Match expo-splash-screen in app.config.js: the launch screen follows the OS,
+  // which can differ from the saved app theme.
+  const nativeBackground = rt.colorScheme === "dark" ? "#000000" : "#ffffff";
+  return {
+    container: {
+      position: "relative",
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: isNative ? nativeBackground : theme.colors.surface0,
+      paddingHorizontal: theme.spacing[8],
+      paddingVertical: theme.spacing[8],
+    },
+    errorScreen: {
+      position: "relative",
+      flex: 1,
+      backgroundColor: theme.colors.surface0,
+    },
+    errorScrollView: {
+      flex: 1,
+      ...(isWeb
+        ? {
+            overflowX: "auto",
+            overflowY: "auto",
+            WebkitAppRegion: "no-drag",
+          }
+        : null),
+    },
+    errorScrollContent: {
+      flexGrow: 1,
+      alignItems: "center",
+      justifyContent: "flex-start",
+      paddingHorizontal: theme.spacing[8],
+      paddingVertical: theme.spacing[8],
+      paddingTop: theme.spacing[16],
+    },
+    errorContent: {
+      alignItems: "stretch",
+      maxWidth: 720,
+      width: "100%",
+      gap: theme.spacing[6],
+    },
+    errorHeader: {
+      alignItems: "flex-start",
+    },
+    title: {
+      color: theme.colors.foreground,
+      fontSize: theme.fontSize.base,
+      fontWeight: theme.fontWeight.semibold,
+      textAlign: "left",
+    },
+    errorDescription: {
+      color: theme.colors.foregroundMuted,
+      fontSize: theme.fontSize.base,
+      lineHeight: 22,
+    },
+    errorMessage: {
+      color: theme.colors.destructive,
+      fontSize: theme.fontSize.code,
+      lineHeight: 20,
+      fontFamily: theme.fontFamily.mono,
+    },
+    logsMeta: {
+      color: theme.colors.foregroundMuted,
+      fontSize: theme.fontSize.base,
+    },
+    logsContainer: {
+      height: 200,
+      borderRadius: theme.borderRadius.xl,
+      backgroundColor: theme.colors.surface1,
+      borderWidth: theme.borderWidth[1],
+      borderColor: theme.colors.border,
+      overflow: "hidden",
+    },
+    logsScroll: {
+      flexGrow: 0,
+    },
+    logsContent: {
+      padding: theme.spacing[4],
+    },
+    logsText: {
+      fontFamily: theme.fontFamily.mono,
+      fontSize: theme.fontSize.code,
+      color: theme.colors.foreground,
+      lineHeight: 18,
+      ...(isWeb
+        ? {
+            whiteSpace: "pre",
+            overflowWrap: "normal",
+          }
+        : null),
+    },
+    actionRow: {
+      flexDirection: "row",
+      gap: theme.spacing[3],
+      flexWrap: "wrap",
+    },
+  };
+});
 
 export function StartupSplashScreen({ bootstrapState }: StartupSplashScreenProps) {
   const { t } = useTranslation();
-  const { theme } = useUnistyles();
   const [daemonLogs, setDaemonLogs] = useState<DesktopDaemonLogs | null>(null);
   const [logsError, setLogsError] = useState<string | null>(null);
   const [isLoadingLogs, setIsLoadingLogs] = useState(false);
@@ -196,27 +211,15 @@ export function StartupSplashScreen({ bootstrapState }: StartupSplashScreenProps
     void Clipboard.setStringAsync(payload);
   }, [daemonLogs?.logPath, daemonLogs?.contents, logsText]);
 
-  const copyIcon = useMemo(
-    () => <Copy size={16} color={theme.colors.foreground} />,
-    [theme.colors.foreground],
-  );
-  const warningIcon = useMemo(
-    () => <TriangleAlert size={16} color={theme.colors.foreground} />,
-    [theme.colors.foreground],
-  );
-  const bookIcon = useMemo(
-    () => <BookOpen size={16} color={theme.colors.foreground} />,
-    [theme.colors.foreground],
-  );
-  const retryIcon = useMemo(
-    () => <RotateCw size={16} color={theme.colors.palette.white} />,
-    [theme.colors.palette.white],
-  );
+  const copyIcon = useMemo(() => <ThemedCopy size={16} />, []);
+  const warningIcon = useMemo(() => <ThemedTriangleAlert size={16} />, []);
+  const bookIcon = useMemo(() => <ThemedBookOpen size={16} />, []);
+  const retryIcon = useMemo(() => <ThemedRotateCw size={16} />, []);
 
   if (!isError) {
     return (
       <TitlebarDragSurface testID="startup-splash" style={styles.container}>
-        <StartupSplashLogo color={theme.colors.foreground} />
+        <SplashSpinner size="large" />
       </TitlebarDragSurface>
     );
   }
