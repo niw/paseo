@@ -20,6 +20,7 @@ import {
   windowsCommandShell,
 } from "@getpaseo/plugin/internal/windows-command";
 import { createExternalProcessEnv } from "../server/paseo-env.js";
+import { withoutClaudeParentSessionEnv } from "../server/agent/providers/claude/parent-session-env.js";
 import {
   resolveExternalProcessPath,
   resolvePaseoCliBinDir,
@@ -200,6 +201,7 @@ interface BuildTerminalEnvironmentInput {
   shell: string;
   env: Record<string, string>;
   defaultColors?: TerminalDefaultColors;
+  /** The daemon environment the terminal inherits. Defaults to `process.env`. */
   baseEnv?: Record<string, string>;
   zshShellIntegrationDir?: string;
   paseoCliBinDir?: string | null;
@@ -396,8 +398,11 @@ export function buildTerminalEnvironment(
       ? {}
       : { COLORFGBG: resolveTerminalPalette(input.defaultColors).colorFgBg }),
   };
+  // A terminal is the user's own shell, so it never inherits the Claude Code session that
+  // may have started the daemon. Variables the terminal's own env sets still apply.
+  const inheritedEnv = withoutClaudeParentSessionEnv(input.baseEnv ?? process.env);
   const baseEnv: Record<string, string> = createExternalProcessEnv(
-    input.baseEnv ?? process.env,
+    inheritedEnv,
     input.env,
     terminalOverrides,
   );
