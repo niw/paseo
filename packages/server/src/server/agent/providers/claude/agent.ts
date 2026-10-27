@@ -7421,6 +7421,41 @@ function readGoalAcknowledgement(entry: ClaudeHistoryEntry): AgentTimelineItem |
   };
 }
 
+interface ClaudeQueuedUserPrompt {
+  attachment: Record<string, unknown>;
+  text: string;
+}
+
+/**
+ * A `queued_command` attachment in prompt mode that the user sent. Claude Code also queues in
+ * prompt mode what other agents send this session, such as a subagent's `<agent-message>`
+ * hand-back or a `<cross-session-message>`, and marks those `isMeta` with a non-human origin.
+ * Paseo's own steered prompts carry no origin, so anything with another origin is not the user's.
+ */
+function readClaudeQueuedUserPrompt(entry: ClaudeHistoryEntry): ClaudeQueuedUserPrompt | null {
+  if (entry.type !== "attachment") return null;
+  const attachment = toObjectRecord(entry.attachment);
+  if (attachment?.type !== "queued_command" || attachment.commandMode !== "prompt") return null;
+  if (attachment.isMeta === true) return null;
+  if (attachment.origin !== undefined && toObjectRecord(attachment.origin)?.kind !== "human") {
+    return null;
+  }
+  const text = extractUserMessageText(attachment.prompt);
+  return text ? { attachment, text } : null;
+}
+
+// NOTE: A prompt the user sends while Claude Code works joins the running turn and is
+// journaled only as a `queued_command` attachment, with no user record of its own.
+function mapAbsorbedHumanPrompt(entry: ClaudeHistoryEntry): AgentTimelineItem | null {
+  const queued = readClaudeQueuedUserPrompt(entry);
+  if (!queued || toObjectRecord(queued.attachment.origin)?.kind !== "human") return null;
+  return {
+    type: "user_message",
+    text: queued.text,
+    ...(typeof entry.uuid === "string" && entry.uuid ? { messageId: entry.uuid } : {}),
+  };
+}
+
 function convertClaudeHistoryEntryPreamble(
   entry: ClaudeHistoryEntry,
 ): { shortCircuit: AgentTimelineItem[] } | { proceed: { content: unknown } } {
@@ -7443,19 +7478,20 @@ function convertClaudeHistoryEntryPreamble(
     return { shortCircuit: [taskNotificationItem] };
   }
 
+  const absorbedPrompt = mapAbsorbedHumanPrompt(entry);
+  if (absorbedPrompt) {
+    return { shortCircuit: [absorbedPrompt] };
+  }
+
   if (entry.isCompactSummary) {
     return { shortCircuit: [] };
   }
   if (entry.type === "user" && isSyntheticHistoryUserEntry(entry)) {
     return { shortCircuit: [] };
   }
-  const steeredPrompt = readSteeredPromptHistoryItem(entry);
-  if (steeredPrompt) {
-    return { shortCircuit: [steeredPrompt] };
-  }
-  const goalAcknowledgement = readGoalAcknowledgement(entry);
-  if (goalAcknowledgement) {
-    return { shortCircuit: [goalAcknowledgement] };
+  const recordItem = readNonTurnHistoryItem(entry);
+  if (recordItem) {
+    return { shortCircuit: [recordItem] };
   }
   // Only user and assistant records are conversation turns. Claude Code 2.1.x also journals each
   // API request as `api-request-blob` records whose message replays the system context.
@@ -7479,6 +7515,11 @@ function convertClaudeHistoryEntryPreamble(
   return { proceed: { content } };
 }
 
+/** A steered prompt or a `/goal` acknowledgement: records that show without a turn record. */
+function readNonTurnHistoryItem(entry: ClaudeHistoryEntry): AgentTimelineItem | null {
+  return readSteeredPromptHistoryItem(entry) ?? readGoalAcknowledgement(entry);
+}
+
 function isProviderImageMessage(item: AgentTimelineItem): boolean {
   return item.type === "assistant_message" && isProviderImageMarkdown(item.text);
 }
@@ -7489,13 +7530,10 @@ function isProviderImageMessage(item: AgentTimelineItem): boolean {
  * also what a rewind to it resolves. The other modes carry task notifications, not user messages.
  */
 function readSteeredPromptHistoryItem(entry: ClaudeHistoryEntry): AgentTimelineItem | null {
-  if (entry.type !== "attachment") return null;
-  const attachment = toObjectRecord(entry.attachment);
-  if (attachment?.type !== "queued_command" || attachment.commandMode !== "prompt") return null;
-  const text = extractUserMessageText(attachment.prompt);
-  if (!text) return null;
-  const messageId = readTrimmedString(attachment.source_uuid);
-  return { type: "user_message", text, ...(messageId ? { messageId } : {}) };
+  const queued = readClaudeQueuedUserPrompt(entry);
+  if (!queued) return null;
+  const messageId = readTrimmedString(queued.attachment.source_uuid);
+  return { type: "user_message", text: queued.text, ...(messageId ? { messageId } : {}) };
 }
 
 export async function convertClaudeHistoryEntry(
