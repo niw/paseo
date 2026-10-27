@@ -28,6 +28,7 @@ import Maximize from "lucide-react-native/icons/maximize";
 import Minimize from "lucide-react-native/icons/minimize";
 import Plus from "lucide-react-native/icons/plus";
 import X from "lucide-react-native/icons/x";
+import Terminal from "lucide-react-native/icons/terminal";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import Animated from "react-native-reanimated";
 import { useTranslation } from "react-i18next";
@@ -68,6 +69,8 @@ import {
   type WorkspaceTabMenuEntry,
   type WorkspaceTabMenuLabels,
 } from "@/screens/workspace/workspace-tab-menu";
+import { useOpenAgentTerminal } from "@/screens/workspace/use-open-workspace-terminal-tab";
+import { useCopyResumeCommand } from "@/screens/workspace/use-copy-resume-command";
 import type { WorkspaceTabDescriptor } from "@/screens/workspace/workspace-tabs-types";
 import type { PaneHost } from "@/panels/panel-manifest";
 import type { WorkspaceTabLaunchPurpose } from "@/workspace-tabs/launcher";
@@ -129,6 +132,7 @@ const AGENT_TOOLTIP_TITLE_MAX_LENGTH = 80;
 const ThemedLoadingSpinner = withUnistyles(LoadingSpinner);
 const ThemedX = withUnistyles(X);
 const ThemedCopy = withUnistyles(Copy);
+const ThemedTerminal = withUnistyles(Terminal);
 
 const ThemedRotateCw = withUnistyles(RotateCw);
 const ThemedArrowLeftToLine = withUnistyles(ArrowLeftToLine);
@@ -427,6 +431,8 @@ function TabContextMenuItem({
 }) {
   const leading = useMemo(() => {
     switch (entry.icon) {
+      case "terminal":
+        return <ThemedTerminal size={16} uniProps={mutedColorMapping} />;
       case "copy":
         return <ThemedCopy size={16} uniProps={mutedColorMapping} />;
       case "rotate-cw":
@@ -1186,6 +1192,7 @@ function ResolvedWorkspaceDesktopTabsRow({
     () => ({
       copyResumeCommand: t("workspace.tabs.menu.copyResumeCommand"),
       copyAgentId: t("workspace.tabs.menu.copyAgentId"),
+      openTerminal: t("workspace.tabs.menu.openTerminal"),
       copyTerminalId: t("workspace.tabs.menu.copyTerminalId"),
       rename: t("workspace.tabs.menu.rename"),
       closeAbove: t("workspace.tabs.menu.closeAbove"),
@@ -1566,15 +1573,23 @@ function ResolvedDesktopTabChip({
 }) {
   const { t } = useTranslation();
   const presentation = item.presentation;
+  const terminalAgentSession = presentation.agentSession;
+  const hasAgentTerminal = presentation.hasAgentTerminal;
+  const onCopyTerminalResumeCommand = useCopyResumeCommand();
+  const onOpenAgentTerminal = useOpenAgentTerminal(serverId, workspaceId);
   const resolvedTab = useMemo(
     () =>
       buildWorkspaceDesktopTabActions({
         tab: item.tab,
         index,
         tabCount,
+        hasAgentTerminal,
+        onOpenAgentTerminal,
         onCopyResumeCommand,
         onCopyAgentId,
         onCopyTerminalId,
+        terminalAgentSession,
+        onCopyTerminalResumeCommand,
         onReloadAgent,
         onRenameTab,
         onCloseTab,
@@ -1584,6 +1599,8 @@ function ResolvedDesktopTabChip({
         labels,
       }),
     [
+      hasAgentTerminal,
+      onOpenAgentTerminal,
       index,
       item.tab,
       onCloseOtherTabs,
@@ -1592,6 +1609,8 @@ function ResolvedDesktopTabChip({
       onCloseTabsToRight,
       onCopyAgentId,
       onCopyTerminalId,
+      terminalAgentSession,
+      onCopyTerminalResumeCommand,
       onCopyResumeCommand,
       labels,
       onReloadAgent,
