@@ -205,6 +205,8 @@ export interface AgentCapabilityFlags {
   supportsRewindFiles?: boolean;
   supportsRewindBoth?: boolean;
   supportsActiveTurnSteering?: boolean;
+  /** The agent runs in a terminal that agent.terminal.start.request starts and returns. */
+  supportsTerminal?: boolean;
 }
 
 export interface AgentPersistenceHandle {
