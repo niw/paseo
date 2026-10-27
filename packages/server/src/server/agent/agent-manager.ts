@@ -505,6 +505,7 @@ export type AgentAttentionCallback = (params: {
   reason: "finished" | "error" | "permission";
   /** When the agent's current unread attention started; null when the agent is read. */
   attentionTimestamp: Date | null;
+  message?: string;
 }) => void;
 
 export type AgentArchivedCallback = (agentId: string) => Promise<void> | void;
@@ -898,6 +899,18 @@ function normalizePersistenceForConfig(
   };
 }
 
+interface AgentSessionOpening {
+  reason: PluginSessionOpenRequest["reason"];
+  purpose: PluginSessionOpenRequest["purpose"];
+  workspaceId?: string | null;
+  title?: string | null;
+  background?: boolean;
+  labels?: Record<string, string>;
+  metadata?: AgentMetadata;
+  approveProjectResources?: boolean;
+  internal?: boolean;
+}
+
 interface SubscriptionRecord {
   callback: AgentSubscriber;
   agentId: string | null;
@@ -1045,6 +1058,16 @@ function resolveImportedAgentTitle(
     initialPrompt,
   });
   return explicitTitle ?? provisionalTitle ?? null;
+}
+
+/** The prompt ids of a provider history, in order. */
+function providerPromptIdsOf(entries: readonly Pick<TimelineEntry, "item">[]): string[] {
+  const ids: string[] = [];
+  for (const { item } of entries) {
+    if (item.type !== "user_message" || !item.messageId) continue;
+    if (ids.at(-1) !== item.messageId) ids.push(item.messageId);
+  }
+  return ids;
 }
 
 function getFirstUserMessageTextFromEntries(
@@ -1241,6 +1264,8 @@ export class AgentManager {
   private readonly agentsAwaitingInitialSnapshotPersist = new Set<string>();
   private readonly sessionEventTails = new Map<string, Promise<void>>();
   private readonly steerEventBarriers = new Map<string, SteerEventBarrier>();
+  /** Agents whose provider changed its history during a turn; followed once the turn ends. */
+  private readonly pendingProviderHistoryResets = new Set<string>();
   private readonly foregroundMutationTails = new Map<string, Promise<void>>();
   private readonly replacementMutationTails = new Map<string, Promise<void>>();
   private readonly runs = new AgentRunState();
@@ -3183,38 +3208,46 @@ export class AgentManager {
     return this.runLifecycleMutation(agentId, async () => {
       const agent = this.requireSessionAgent(agentId);
       const history = await this.readProviderHistory(agent.session.streamHistory());
-      const result = await this.timeline.reconcileProviderHistory({ agentId }, history.entries, {
-        publish: (commits) => {
-          for (const commit of commits) {
-            this.publishTimelineEvent(agentId, historyEvent(agent.provider, commit), commit);
-          }
-        },
-      });
-      this.logger.info({ agentId, result: result.kind }, "agent.provider_history.reconciled");
-      if (result.kind === "diverged" || result.kind === "rewind_open") {
-        if (result.kind === "diverged") {
-          this.logger.warn({ agentId, reason: result.reason }, "agent.provider_history.diverged");
+      return this.applyProviderHistory(agent, history);
+    });
+  }
+
+  private async applyProviderHistory(
+    agent: ActiveManagedAgent,
+    history: ProviderHistory,
+  ): Promise<ProviderHistoryReconcile> {
+    const agentId = agent.id;
+    const result = await this.timeline.reconcileProviderHistory({ agentId }, history.entries, {
+      publish: (commits) => {
+        for (const commit of commits) {
+          this.publishTimelineEvent(agentId, historyEvent(agent.provider, commit), commit);
         }
-        return result;
+      },
+    });
+    this.logger.info({ agentId, result: result.kind }, "agent.provider_history.reconciled");
+    if (result.kind === "diverged" || result.kind === "rewind_open") {
+      if (result.kind === "diverged") {
+        this.logger.warn({ agentId, reason: result.reason }, "agent.provider_history.diverged");
       }
-      if (result.kind === "unchanged") {
-        if (history.sessionMetrics !== undefined) {
-          agent.sessionMetrics = history.sessionMetrics;
-          this.emitState(agent);
-        }
-        return result;
-      }
-      if (result.kind === "unpublished") {
-        this.logger.error({ err: result.error, agentId }, "Failed to publish provider history");
-      }
-      await this.applyProviderSubagentHistory(agentId, history.subagents, { dispatch: true });
+      return result;
+    }
+    if (result.kind === "unchanged") {
       if (history.sessionMetrics !== undefined) {
         agent.sessionMetrics = history.sessionMetrics;
+        this.emitState(agent);
       }
-      this.touchUpdatedAt(agent);
-      this.emitState(agent);
-      return { kind: "appended" };
-    });
+      return result;
+    }
+    if (result.kind === "unpublished") {
+      this.logger.error({ err: result.error, agentId }, "Failed to publish provider history");
+    }
+    await this.applyProviderSubagentHistory(agentId, history.subagents, { dispatch: true });
+    if (history.sessionMetrics !== undefined) {
+      agent.sessionMetrics = history.sessionMetrics;
+    }
+    this.touchUpdatedAt(agent);
+    this.emitState(agent);
+    return { kind: "appended" };
   }
 
   /** Whether the timeline holds the agent's history, so reads need no provider session. */
@@ -4148,6 +4181,16 @@ export class AgentManager {
       throw new Error(`Agent not found in storage after detach: ${agentId}`);
     }
     return { record: result.record, live: false, previousParentAgentId };
+  }
+
+  /** Starts the terminal the agent runs in unless it runs, and returns its ID. */
+  async startAgentTerminal(agentId: string): Promise<string> {
+    const agent = this.requireSessionAgent(agentId);
+    if (!agent.session.capabilities.supportsTerminal || !agent.session.startTerminal) {
+      throw new Error(`Agent '${agentId}' does not run in a terminal`);
+    }
+    const terminal = await agent.session.startTerminal();
+    return terminal.id;
   }
 
   notifyAgentState(agentId: string): void {
@@ -6561,6 +6604,7 @@ export class AgentManager {
     await this.timeline.settled({ agentId: agent.id });
     this.agents.delete(agent.id);
     this.previousStatuses.delete(agent.id);
+    this.pendingProviderHistoryResets.delete(agent.id);
     if (agent.unsubscribeSession) {
       agent.unsubscribeSession();
       agent.unsubscribeSession = null;
@@ -6959,6 +7003,7 @@ export class AgentManager {
     });
 
     if (!options?.fromHistory) {
+      await this.followDeferredProviderHistoryReset(agent, event);
       if (isTurnTerminalEvent(event)) {
         this.runs.settleTerminalRun(agent.id, eventTurnId);
         if (isForegroundEvent) {
@@ -7096,6 +7141,10 @@ export class AgentManager {
   private dispatchStreamEventByType(params: StreamEventDispatch): Promise<void> | undefined {
     const { agent, event, options, isForegroundEvent, eventTurnId, terminalDisposition, flags } =
       params;
+    const notice = this.dispatchProviderNoticeEvent({ agent, event, flags });
+    if (notice !== false) {
+      return notice;
+    }
     switch (event.type) {
       case "thread_started":
         this.onStreamThreadStarted(agent);
@@ -7178,6 +7227,90 @@ export class AgentManager {
       default:
         return undefined;
     }
+  }
+
+  /**
+   * Handles what a provider reports about its session outside a turn's timeline: the history
+   * changed outside Paseo, or the session needs the user. Returns false when it is not such an
+   * event, else what the event's handling awaits.
+   */
+  private dispatchProviderNoticeEvent(params: {
+    agent: ActiveManagedAgent;
+    event: AgentStreamEvent;
+    flags: StreamEventFlags;
+  }): Promise<void> | undefined | false {
+    const { agent, event, flags } = params;
+    switch (event.type) {
+      case "history_reset":
+        flags.shouldDispatchEvent = false;
+        return this.onStreamHistoryReset(agent);
+      case "attention_required":
+        this.onStreamAttentionRequired(agent, event, flags);
+        return undefined;
+      default:
+        return false;
+    }
+  }
+
+  /**
+   * Follows a history the provider changed outside Paseo, like a rewind in Claude Code's own
+   * terminal. The turns it no longer holds are retired as a rewind from Paseo retires them, and
+   * the turns it holds after them are appended.
+   */
+  private onStreamHistoryReset(agent: ActiveManagedAgent): Promise<void> | undefined {
+    // Retiring a turn in progress would drop the rest of it, so its end follows the history.
+    if (agent.activeForegroundTurnId || agent.activeTurnId) {
+      this.pendingProviderHistoryResets.add(agent.id);
+      return undefined;
+    }
+    // Awaited in the session's event order, so the events after it land after the retirement.
+    return this.followProviderHistoryReset(agent);
+  }
+
+  /** Follows a history reset that waited for the turn this terminal event ends. */
+  private async followDeferredProviderHistoryReset(
+    agent: ActiveManagedAgent,
+    event: AgentStreamEvent,
+  ): Promise<void> {
+    if (isTurnTerminalEvent(event) && this.pendingProviderHistoryResets.delete(agent.id)) {
+      await this.followProviderHistoryReset(agent);
+    }
+  }
+
+  private async followProviderHistoryReset(agent: ActiveManagedAgent): Promise<void> {
+    try {
+      // Read once: a session can hand out the history it changed to only one reader.
+      const history = await this.readProviderHistory(agent.session.streamHistory());
+      await this.retireTurnsTheProviderDropped(agent, providerPromptIdsOf(history.entries));
+      await this.applyProviderHistory(agent, history);
+    } catch (error) {
+      this.logger.warn({ err: error, agentId: agent.id }, "Failed to follow the provider history");
+    }
+  }
+
+  private async retireTurnsTheProviderDropped(
+    agent: ActiveManagedAgent,
+    providerPromptIds: readonly string[],
+  ): Promise<void> {
+    const scope: TimelineScope = { agentId: agent.id };
+    const { head, rows } = await this.timeline.readPrompts(scope);
+    if (head.rewind || head.providerSwitch) return;
+    // The provider knows a prompt Paseo submitted only once it acknowledged it.
+    const known = rows.flatMap((row) => {
+      if (row.seqStart <= head.activeSegmentStartSeq || row.item.type !== "user_message") return [];
+      const { messageId, clientMessageId } = row.item;
+      if (clientMessageId !== undefined && !row.providerMessageId) return [];
+      const key = row.providerMessageId ?? messageId;
+      return messageId && key ? [{ messageId, key }] : [];
+    });
+    const dropped = known.findIndex((prompt, index) => prompt.key !== providerPromptIds[index]);
+    if (dropped < 0) return;
+    const intent = await this.timeline.beginRewind(scope, known[dropped].messageId);
+    await this.timeline.recordRewindCut(scope, intent.id, {
+      kind: "after",
+      retainedMessageId: known[dropped - 1]?.key ?? null,
+    });
+    await this.completeRewind(agent, intent.id);
   }
 
   private onStreamThreadStarted(agent: ActiveManagedAgent): void {
@@ -7449,6 +7582,18 @@ export class AgentManager {
       this.broadcastAgentAttention(agent, "permission");
     }
     this.emitState(agent);
+  }
+
+  // The broadcast carries the attention to clients, so the provider's event is not dispatched.
+  private onStreamAttentionRequired(
+    agent: ActiveManagedAgent,
+    event: Extract<AgentStreamEvent, { type: "attention_required" }>,
+    flags: StreamEventFlags,
+  ): void {
+    flags.shouldDispatchEvent = false;
+    if (!agent.internal) {
+      this.broadcastAgentAttention(agent, event.reason, event.message);
+    }
   }
 
   private onStreamPermissionResolved(params: {
@@ -7918,6 +8063,7 @@ export class AgentManager {
   private broadcastAgentAttention(
     agent: ManagedAgent,
     reason: "finished" | "error" | "permission",
+    message?: string,
   ): void {
     if (isDelegatedAgent(agent)) {
       return;
@@ -7930,6 +8076,7 @@ export class AgentManager {
       attentionTimestamp: agent.attention.requiresAttention
         ? agent.attention.attentionTimestamp
         : null,
+      ...(message ? { message } : {}),
     });
   }
 
@@ -8182,56 +8329,24 @@ export class AgentManager {
     cwd: string,
     paseoToolPolicy: ProviderPaseoToolsPolicy | undefined,
     env?: Record<string, string>,
-    opening?: {
-      reason: PluginSessionOpenRequest["reason"];
-      purpose: PluginSessionOpenRequest["purpose"];
-      workspaceId?: string | null;
-      title?: string | null;
-      background?: boolean;
-      labels?: Record<string, string>;
-      metadata?: AgentMetadata;
-      approveProjectResources?: boolean;
-      internal?: boolean;
-    },
+    opening?: AgentSessionOpening,
   ): Promise<AgentLaunchContext> {
-    let appendSystemPrompt: string[] | undefined;
-    let mcpServers: AgentSessionConfig["mcpServers"];
-    let mcpServerOwners: Record<string, string> | undefined;
-    let wrap: AgentLaunchContext["wrap"];
-    if (this.pluginSessions) {
-      const request = {
-        agentId,
-        provider: client.provider,
-        cwd,
-        workspaceId: opening?.workspaceId ?? null,
-        reason: opening?.reason ?? "resume",
-        purpose: opening?.purpose ?? "interactive",
-        env: { ...env },
-        title: opening?.title ?? null,
-        background: opening?.background === true,
-        ...agentEntityData(opening),
-        tools: [],
-        mcpServers: {},
-      };
-      const transformed = await this.pluginSessions.openSession(request);
-      env = transformed.env;
-      wrap = transformed.wrap;
-      if (request.purpose === "interactive") {
-        appendSystemPrompt = transformed.appendSystemPrompt;
-        mcpServers = transformed.mcpServers;
-        mcpServerOwners = transformed.mcpServerOwners;
-      }
-      // launchAgent discards this open when the wrap is refused, so a running session keeps its tools.
-      if (wrap) await requireLaunchWrap(client);
-    }
+    const { mcpServers, mcpServerOwners, ...opened } = await this.openPluginSession(
+      agentId,
+      client,
+      cwd,
+      env,
+      opening,
+    );
     const context: AgentLaunchContext = {
       agentId,
-      wrap,
-      ...pluginPromptContext(appendSystemPrompt),
+      wrap: opened.wrap,
+      ...pluginPromptContext(opened.appendSystemPrompt),
       mcpServers,
       mcpServerOwners,
+      ...(opening?.workspaceId ? { workspaceId: opening.workspaceId } : {}),
       env: {
-        ...env,
+        ...opened.env,
         ...agentIdentityEnv({ agentId, cwd, opening }),
       },
     };
@@ -8286,6 +8401,52 @@ export class AgentManager {
       });
       if (useNativeTools) context.paseoTools = catalog;
     }
+  }
+
+  private async openPluginSession(
+    agentId: string,
+    client: AgentClient,
+    cwd: string,
+    env: Record<string, string> | undefined,
+    opening: AgentSessionOpening | undefined,
+  ): Promise<{
+    env: Record<string, string> | undefined;
+    wrap?: AgentLaunchContext["wrap"];
+    appendSystemPrompt?: string[];
+    mcpServers?: AgentSessionConfig["mcpServers"];
+    mcpServerOwners?: Record<string, string>;
+  }> {
+    if (!this.pluginSessions) {
+      return { env };
+    }
+    const request = {
+      agentId,
+      provider: client.provider,
+      cwd,
+      workspaceId: opening?.workspaceId ?? null,
+      reason: opening?.reason ?? "resume",
+      purpose: opening?.purpose ?? "interactive",
+      env: { ...env },
+      title: opening?.title ?? null,
+      background: opening?.background === true,
+      ...agentEntityData(opening),
+      tools: [],
+      mcpServers: {},
+    };
+    const transformed = await this.pluginSessions.openSession(request);
+    const { wrap } = transformed;
+    // launchAgent discards this open when the wrap is refused, so a running session keeps its tools.
+    if (wrap) await requireLaunchWrap(client);
+    if (request.purpose !== "interactive") {
+      return { env: transformed.env, wrap };
+    }
+    return {
+      env: transformed.env,
+      wrap,
+      appendSystemPrompt: transformed.appendSystemPrompt,
+      mcpServers: transformed.mcpServers,
+      mcpServerOwners: transformed.mcpServerOwners,
+    };
   }
 
   private resolveProviderLaunchConfig(
