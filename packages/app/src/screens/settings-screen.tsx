@@ -102,12 +102,17 @@ import { useDesktopSettings, type DesktopUpdateMode } from "@/desktop/settings/d
 import { useDesktopAppUpdater } from "@/desktop/updates/use-desktop-app-updater";
 import {
   buildNightlyChangesUrl,
+  formatVersionWithCommit,
   formatVersionWithPrefix,
   resolveReleaseChannelStatus,
   type ReleaseChannelStatus,
 } from "@/desktop/updates/desktop-updates";
 import { buildBugReportUrl } from "@/utils/bug-report";
-import { formatNightlyBuildDetails, resolveAppVersion } from "@/utils/app-version";
+import {
+  formatNightlyBuildDetails,
+  resolveAppCommit,
+  resolveAppVersion,
+} from "@/utils/app-version";
 import { openChangelog } from "@/changelog";
 import { useAppDiagnosticStore } from "@/diagnostics/store";
 import { settingsStyles } from "@/styles/settings";
@@ -1534,7 +1539,7 @@ function SettingsScreenContent({ view, onContentLayout }: SettingsScreenProps) {
   const isDesktopApp = isElectronRuntime();
   const hardwareKeyboardPresent = useHardwareKeyboardPresent();
   const appVersion = resolveAppVersion();
-  const appVersionText = formatVersionWithPrefix(appVersion);
+  const appVersionText = formatVersionWithCommit(appVersion, resolveAppCommit());
   const nightlyBuildDetails = formatNightlyBuildDetails();
   const isCompactLayout = useIsCompactFormFactor();
   const isSplit = useIsSettingsSplit();

@@ -35,6 +35,11 @@ function toBuildNumberOrNull(value: unknown): string | null {
   return toVersionOrNull(value);
 }
 
+/** The commit this bundle was built from, recorded by app.config.js. */
+export function resolveAppCommit(): string | null {
+  return toVersionOrNull(Constants.expoConfig?.extra?.buildCommit);
+}
+
 function getDefaultSource(): AppVersionSource {
   return {
     packageVersion: appPackage?.version,

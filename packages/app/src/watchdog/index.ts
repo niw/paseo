@@ -1,6 +1,6 @@
 import { requireOptionalNativeModule } from "expo-modules-core";
 import Constants from "expo-constants";
-import { resolveAppVersion } from "@/utils/app-version";
+import { resolveAppCommit, resolveAppVersion } from "@/utils/app-version";
 import { createRecorder, type NativeRecorder } from "./internal/recorder";
 
 const native =
@@ -12,7 +12,7 @@ export const watchdog = native
       native,
       {
         version: resolveAppVersion() ?? "unknown",
-        revision: String(Constants.expoConfig?.extra?.diagnosticRevision ?? "unknown"),
+        revision: resolveAppCommit() ?? "unknown",
         builtAt: String(Constants.expoConfig?.extra?.diagnosticBuildTime ?? "unknown"),
         // The native recorder exists on Android only, so this is the renderer it runs beside.
         reactProfiling: Constants.expoConfig?.extra?.androidReactProfiling === true,
