@@ -954,6 +954,56 @@ test("client heartbeat clears attention for the focused terminal", async () => {
   });
 });
 
+test("client heartbeat clears attention for the focused agent's terminal", async () => {
+  const clearedTerminalIds: string[] = [];
+  const terminalsByCwd = new Map([
+    [
+      REPO_CWD,
+      [
+        { id: "terminal-agent", agentId: "agent-1" },
+        { id: "terminal-other-agent", agentId: "agent-2" },
+        { id: "terminal-plain" },
+      ],
+    ],
+  ]);
+  const session = createSessionForWorkspaceTests({
+    agentManager: {
+      getAgent: (agentId: string) =>
+        agentId === "agent-1"
+          ? makeManagedAgent({
+              id: agentId,
+              cwd: REPO_CWD,
+              lifecycle: "idle",
+              updatedAt: "2026-06-13T12:00:00.000Z",
+            })
+          : null,
+    },
+    terminalManager: asTerminalManager({
+      subscribeTerminalsChanged: () => () => {},
+      getTerminals: async (cwd: string) => terminalsByCwd.get(cwd) ?? [],
+      clearTerminalAttention: async (terminalId: string) => {
+        clearedTerminalIds.push(terminalId);
+        return true;
+      },
+    }),
+  });
+
+  await session.handleMessage(
+    {
+      type: "client_heartbeat",
+      deviceType: "web",
+      focusedAgentId: "agent-1",
+      focusedTerminalId: null,
+      lastActivityAt: "2026-06-13T12:00:00.000Z",
+      appVisible: true,
+    },
+    {},
+  );
+  await vi.waitFor(() => {
+    expect(clearedTerminalIds).toEqual(["terminal-agent"]);
+  });
+});
+
 test("create_agent_request keeps requested child cwd when grouped under an existing parent workspace", async () => {
   const workdir = mkdtempSync(path.join(tmpdir(), "paseo-create-agent-cwd-"));
   try {
@@ -9220,6 +9270,58 @@ test("removing a contributing terminal clears workspace status", async () => {
       status: "done",
     },
   });
+});
+
+test("a terminal that runs an agent leaves workspace status to the agent", async () => {
+  const working = { state: "working", changedAt: "2026-03-01T12:00:00.000Z" };
+  const terminalsByCwd = new Map([
+    [
+      REPO_CWD,
+      [
+        {
+          id: "terminal-agent",
+          cwd: REPO_CWD,
+          workspaceId: "ws-agent-terminal",
+          agentId: "agent-1",
+          getActivity: () => working,
+        },
+      ],
+    ],
+  ]);
+  const session = createSessionForWorkspaceTests({
+    terminalManager: asTerminalManager({
+      subscribeTerminalsChanged: () => () => {},
+      listDirectories: () => [REPO_CWD],
+      getTerminals: async (cwd: string) => terminalsByCwd.get(cwd) ?? [],
+    }),
+  });
+  session.workspaceRegistry.listAll = session.workspaceRegistry.listActive = async () => [
+    createPersistedWorkspaceRecord({
+      workspaceId: "ws-agent-terminal",
+      projectId: "proj-agent-terminal",
+      cwd: REPO_CWD,
+      kind: "directory",
+      displayName: "repo",
+      createdAt: "2026-03-01T12:00:00.000Z",
+      updatedAt: "2026-03-01T12:00:00.000Z",
+    }),
+  ];
+  session.listAgentPayloads = async () => [
+    makeAgent({
+      id: "agent-1",
+      cwd: REPO_CWD,
+      workspaceId: "ws-agent-terminal",
+      status: "idle",
+      updatedAt: "2026-03-01T12:00:00.000Z",
+    }),
+  ];
+
+  const result = await session.listFetchWorkspacesEntries({
+    type: "fetch_workspaces_request",
+    requestId: "req-agent-terminal",
+  });
+
+  expect(result.entries.map((entry) => entry.status)).toEqual(["done"]);
 });
 
 interface WorkspaceCreatePrRepoFixture {

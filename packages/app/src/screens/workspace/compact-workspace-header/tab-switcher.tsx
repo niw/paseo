@@ -17,8 +17,11 @@ import { useFileTabMenu } from "@/screens/workspace/use-file-tab-menu";
 import { MobileTabTrailingAccessory } from "@/screens/workspace/workspace-tab-trailing-accessory";
 import {
   buildWorkspaceTabMenuEntries,
+  type WorkspaceTabMenuEntry,
   type WorkspaceTabMenuLabels,
 } from "@/screens/workspace/workspace-tab-menu";
+import { useOpenAgentTerminal } from "@/screens/workspace/use-open-workspace-terminal-tab";
+import { useCopyResumeCommand } from "@/screens/workspace/use-copy-resume-command";
 import type { WorkspaceTabDescriptor } from "@/screens/workspace/workspace-tabs-types";
 
 // The trigger draws at 32pt beside its island neighbours, so only vertical slop is free.
@@ -145,6 +148,52 @@ interface MobileWorkspaceTabSwitcherProps {
   onCloseOtherTabs: (tabId: string) => Promise<void> | void;
 }
 
+// The terminal agent session comes from the tab presentation, so the row builds the menu.
+function MobileWorkspaceTabOptionRow({
+  presentation,
+  selected,
+  active,
+  onPress,
+  menuTestIDBase,
+  presentationLabel,
+  openWith,
+  fileMenu,
+  buildMenuEntries,
+}: {
+  presentation: WorkspaceTabPresentation;
+  selected: boolean;
+  active: boolean;
+  onPress: () => void;
+  menuTestIDBase: string;
+  presentationLabel: string;
+  openWith: ReturnType<typeof useFilePanelOpenWithMenu>;
+  fileMenu: ReturnType<typeof useFileTabMenu>;
+  buildMenuEntries: (presentation: WorkspaceTabPresentation) => WorkspaceTabMenuEntry[];
+}) {
+  const menuEntries = buildMenuEntries(presentation);
+  const trailingAccessory = useMemo(
+    () => (
+      <MobileTabTrailingAccessory
+        menuTestIDBase={menuTestIDBase}
+        presentationLabel={presentationLabel}
+        menuEntries={menuEntries}
+        openWith={openWith}
+        fileMenu={fileMenu}
+      />
+    ),
+    [menuTestIDBase, presentationLabel, menuEntries, openWith, fileMenu],
+  );
+  return (
+    <WorkspaceTabOptionRow
+      presentation={presentation}
+      selected={selected}
+      active={active}
+      onPress={onPress}
+      trailingAccessory={trailingAccessory}
+    />
+  );
+}
+
 function MobileWorkspaceTabOption({
   tab,
   tabIndex,
@@ -189,6 +238,7 @@ function MobileWorkspaceTabOption({
     () => ({
       copyResumeCommand: t("workspace.tabs.menu.copyResumeCommand"),
       copyAgentId: t("workspace.tabs.menu.copyAgentId"),
+      openTerminal: t("workspace.tabs.menu.openTerminal"),
       copyTerminalId: t("workspace.tabs.menu.copyTerminalId"),
       rename: t("workspace.tabs.menu.rename"),
       closeAbove: t("workspace.tabs.menu.closeAbove"),
@@ -203,23 +253,50 @@ function MobileWorkspaceTabOption({
     [t],
   );
   const menuTestIDBase = `workspace-tab-menu-${tab.tabId}`;
-  const menuEntries = buildWorkspaceTabMenuEntries({
-    surface: "mobile",
-    tab,
-    index: tabIndex,
-    tabCount,
-    menuTestIDBase,
-    onCopyResumeCommand,
-    onCopyAgentId,
-    onCopyTerminalId,
-    onReloadAgent,
-    onRenameTab,
-    onCloseTab,
-    onCloseTabsBefore: onCloseTabsAbove,
-    onCloseTabsAfter: onCloseTabsBelow,
-    onCloseOtherTabs,
-    labels: tabMenuLabels,
-  });
+  const onCopyTerminalResumeCommand = useCopyResumeCommand();
+  const onOpenAgentTerminal = useOpenAgentTerminal(normalizedServerId, normalizedWorkspaceId);
+  const buildMenuEntries = useCallback(
+    (presentation: WorkspaceTabPresentation) =>
+      buildWorkspaceTabMenuEntries({
+        surface: "mobile",
+        tab,
+        index: tabIndex,
+        tabCount,
+        menuTestIDBase,
+        hasAgentTerminal: presentation.hasAgentTerminal,
+        onOpenAgentTerminal,
+        onCopyResumeCommand,
+        onCopyAgentId,
+        onCopyTerminalId,
+        terminalAgentSession: presentation.agentSession,
+        onCopyTerminalResumeCommand,
+        onReloadAgent,
+        onRenameTab,
+        onCloseTab,
+        onCloseTabsBefore: onCloseTabsAbove,
+        onCloseTabsAfter: onCloseTabsBelow,
+        onCloseOtherTabs,
+        labels: tabMenuLabels,
+      }),
+    [
+      tab,
+      tabIndex,
+      tabCount,
+      menuTestIDBase,
+      onOpenAgentTerminal,
+      onCopyResumeCommand,
+      onCopyAgentId,
+      onCopyTerminalId,
+      onCopyTerminalResumeCommand,
+      onReloadAgent,
+      onRenameTab,
+      onCloseTab,
+      onCloseTabsAbove,
+      onCloseTabsBelow,
+      onCloseOtherTabs,
+      tabMenuLabels,
+    ],
+  );
 
   const fallbackLabels = useMemo(
     () => ({
@@ -247,30 +324,30 @@ function MobileWorkspaceTabOption({
     testIDBase: menuTestIDBase,
     onRevealInFiles: onDismissSwitcher,
   });
-  const trailingAccessory = useMemo(
-    () => (
-      <MobileTabTrailingAccessory
-        menuTestIDBase={menuTestIDBase}
-        presentationLabel={fallbackLabel}
-        menuEntries={menuEntries}
-        openWith={openWith}
-        fileMenu={fileMenu}
-      />
-    ),
-    [menuTestIDBase, fallbackLabel, menuEntries, openWith, fileMenu],
-  );
-
   const renderPresentation = useCallback(
     (presentation: WorkspaceTabPresentation) => (
-      <WorkspaceTabOptionRow
+      <MobileWorkspaceTabOptionRow
         presentation={presentation}
         selected={selected}
         active={active}
         onPress={onPress}
-        trailingAccessory={trailingAccessory}
+        menuTestIDBase={menuTestIDBase}
+        presentationLabel={fallbackLabel}
+        openWith={openWith}
+        fileMenu={fileMenu}
+        buildMenuEntries={buildMenuEntries}
       />
     ),
-    [selected, active, onPress, trailingAccessory],
+    [
+      selected,
+      active,
+      onPress,
+      menuTestIDBase,
+      fallbackLabel,
+      openWith,
+      fileMenu,
+      buildMenuEntries,
+    ],
   );
 
   return (
