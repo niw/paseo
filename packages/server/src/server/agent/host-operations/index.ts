@@ -369,13 +369,15 @@ async function fetchAllCompatWorkspaces(
   return collected;
 }
 
+type CallerDefaults = BackgroundCaller & { provider: string; currentModeId: string | null };
+
 export function createHostResolver(input: {
   serverId: string;
   local: HostOperations;
   hosts: () => ToolHosts;
   callerAgentId?: string;
   /** The destination can't see the caller, so its background and mode defaults resolve before routing. */
-  caller: () => (BackgroundCaller & { provider: string; currentModeId: string | null }) | null;
+  caller: () => CallerDefaults | null;
   callerPolicy: Pick<AgentCallerPolicy, "assertMutableLabels">;
   lockedCwd?: string;
 }) {
@@ -389,231 +391,249 @@ export function createHostResolver(input: {
       if (destination === input.serverId) return action(input.local);
       if (input.lockedCwd)
         throw new Error("This caller is restricted to its local working directory");
-      return input.hosts().use(destination, async (client) =>
-        action({
-          async createAgent(args) {
-            const parsed = remoteCreate.parse(args);
-            const { provider, model } = resolveRequiredProviderModel(parsed.provider);
-            input.callerPolicy.assertMutableLabels(parsed.labels);
-            const caller = input.caller();
-            // Same-provider children inherit the caller's mode, as they would on the same host.
-            const modeId =
-              parsed.settings?.modeId ??
-              (caller?.provider === provider ? (caller.currentModeId ?? undefined) : undefined);
-            const workspace = await client.findWorkspace(parsed.workspaceId);
-            if (!workspace) throw new Error(`Workspace ${parsed.workspaceId} not found`);
-            const labels = {
-              ...parsed.labels,
-              ...(input.callerAgentId
-                ? parentAddressLabels({ agentId: input.callerAgentId, serverId: input.serverId })
-                : {}),
-            };
-            const snapshot = await client.createAgent({
-              config: {
-                provider,
-                model,
-                cwd: workspace.workspaceDirectory,
-                title: parsed.title,
-                modeId,
-                thinkingOptionId: parsed.settings?.thinkingOptionId,
-                featureValues: parsed.settings?.features,
-              },
-              workspaceId: parsed.workspaceId,
-              // Older hosts reject any background with a workspaceId, so a visible create omits it.
-              ...(inheritAgentBackground(parsed.background, caller) ? { background: true } : {}),
-              labels,
-              initialPrompt: parsed.initialPrompt,
-              idempotencyKey: parsed.idempotencyKey,
-            });
-            return result({
-              agentId: snapshot.id,
-              type: snapshot.provider,
-              status: snapshot.status,
-              cwd: snapshot.cwd,
-              workspaceId: snapshot.workspaceId,
-              currentModeId: snapshot.currentModeId,
-              availableModes: snapshot.availableModes,
-            });
-          },
-          async sendPrompt(args, context) {
-            const requestedId = args.agentId as string;
-            const agent = (
-              await client.fetchAgent(requestedId).catch((error) => {
-                // Snapshot preflight precedes sendMessage, so failure is definitely unsent.
-                throw new HostOperationRejectedError(error);
-              })
-            )?.agent;
-            if (!agent)
-              throw new HostOperationRejectedError(new Error(`Agent ${requestedId} not found`));
-            const agentId = agent.id;
-            // Human sends retain the established mode RPC on older connected hosts.
-            // Agent sends apply their requested mode when the recipient dispatches the batch.
-            if (!input.callerAgentId && args.sessionMode !== undefined) {
-              await client.setAgentMode(agentId, args.sessionMode as string);
-            }
-            await context.beforeRemotePromptSend?.(agentId).catch((error) => {
-              throw new HostOperationRejectedError(error);
-            });
-            const receipt = await client
-              .sendMessage(agentId, args.prompt as string, {
-                sessionMode: input.callerAgentId
-                  ? (args.sessionMode as string | undefined)
-                  : undefined,
-                sourceAgentId: input.callerAgentId,
-                sourceAgentServerId: input.callerAgentId ? input.serverId : undefined,
-                activeTurnBehavior: args.activeTurnBehavior as AgentActiveTurnBehavior | undefined,
-              })
-              .catch((error) => {
-                if (isAmbiguousPromptFailure(error)) throw error;
-                throw new HostOperationRejectedError(error);
-              });
-            return result({
-              success: true,
-              ...receipt,
-              status: agent.status,
-              guidance:
-                receipt.deliveryStatus === "queued"
-                  ? `${
-                      // COMPAT(agentActiveTurnBehaviors): added in v0.17.2, remove after
-                      // 2027-05-22 once connected-host floor >= v0.17.2. Older hosts return no guidance.
-                      receipt.guidance ?? "Queued for delivery after the current turn ends."
-                    } You will get notified when the prompted agent finishes, errors, or needs permission unless notifyOnFinish is false.`
-                  : "Dispatch acknowledged. Observe completion using get_agent_status/get_agent_activity or SDK/RPC subscriptions and wait APIs.",
-            });
-          },
-          async getStatus(args) {
-            const agent = (await client.fetchAgent(args.agentId as string))?.agent;
-            if (!agent) throw new Error(`Agent ${args.agentId} not found`);
-            return result({ status: agent.status, snapshot: agent });
-          },
-          async getActivity(args) {
-            const requestedId = args.agentId as string;
-            const limit = args.limit as number | undefined;
-            const agent = (await client.fetchAgent(requestedId))?.agent;
-            if (!agent) throw new Error(`Agent ${requestedId} not found`);
-            const timeline = await client.fetchAgentTimeline(agent.id, {
-              direction: "tail",
-              limit: limit ?? 0,
-            });
-            return result({
-              agentId: agent.id,
-              ...summarizeAgentActivity(
-                timeline.entries.map((entry) => entry.item),
-                limit,
-              ),
-              currentModeId: agent.currentModeId,
-            });
-          },
-          async listAgents(args) {
-            const parsed = parseListAgentsArgs(args);
-
-            if (client.getLastServerInfoMessage()?.features?.discoveryQuery === true) {
-              return result(await fetchRemoteAgentsDirect(client, parsed));
-            }
-
-            // COMPAT(discoveryQuery): added in v0.20.x, remove fallback after 2027-06-06.
-            const collected = await fetchAllCompatAgents(client, parsed);
-            return result(selectCompatAgentMcpList(collected, parsed));
-          },
-          async listWorkspaces(args) {
-            const parsed = parseListWorkspacesArgs(args);
-
-            if (client.getLastServerInfoMessage()?.features?.discoveryQuery === true) {
-              return result(await fetchRemoteWorkspacesDirect(client, parsed));
-            }
-
-            // COMPAT(discoveryQuery): added in v0.20.x, remove fallback after 2027-06-06.
-            const collected = await fetchAllCompatWorkspaces(client, parsed);
-            return result(selectCompatWorkspaceMcpList(collected, parsed));
-          },
-          async inspectWorkspace(args) {
-            const workspaceId = typeof args.workspaceId === "string" ? args.workspaceId.trim() : "";
-            if (!workspaceId) {
-              throw new PaseoToolInputError("workspaceId is required when targeting a remote host");
-            }
-            const workspace =
-              client.getLastServerInfoMessage()?.features?.discoveryQuery === true
-                ? await client.fetchWorkspace(workspaceId)
-                : // COMPAT(discoveryQuery): added in v0.20.x, remove fallback after 2027-06-06.
-                  await client.findWorkspace(workspaceId);
-            if (!workspace) {
-              throw new PaseoToolInputError(`Workspace ${workspaceId} not found`);
-            }
-            return result(toWorkspaceMcpInspectPayload(workspace));
-          },
-          async createWorkspace(args) {
-            const isolation = z.enum(["local", "worktree"]).parse(args.isolation);
-            const path = z.string().min(1).parse(args.path);
-            if (args.mode === "branch-off" && args.prNumber !== undefined) {
-              // As on the local host: branching off a pull request is the app's, not this tool's.
-              throw new Error("branch, prNumber, and forge require a checkout mode");
-            }
-            const response = await client.createWorkspace({
-              source:
-                isolation === "local"
-                  ? { kind: "directory", path, projectId: args.projectId as string | undefined }
-                  : {
-                      kind: "worktree",
-                      cwd: path,
-                      projectId: args.projectId as string | undefined,
-                      // A pull request with no mode is checked out, as it was before a pull request could be branched off.
-                      action:
-                        args.mode === "branch-off" ||
-                        (args.mode === undefined && args.prNumber === undefined)
-                          ? "branch-off"
-                          : "checkout",
-                      baseBranch: args.baseBranch as string | undefined,
-                      branchName: args.branchName as string | undefined,
-                      refName: args.branch as string | undefined,
-                      githubPrNumber: args.prNumber as number | undefined,
-                      worktreeSlug: args.worktreeSlug as string | undefined,
-                    },
-              title: args.title as string | undefined,
-              ...(args.metadata !== undefined
-                ? {
-                    metadata: applyRecordPatch<JsonValue>(
-                      {},
-                      args.metadata as Record<string, JsonValue>,
-                    ),
-                  }
-                : {}),
-              background: inheritWorkspaceBackground(
-                args.background as boolean | undefined,
-                input.caller(),
-              ),
-            });
-            if (response.error || !response.workspace)
-              throw new Error(response.error ?? "Workspace creation failed");
-            return result(workspaceSummary(response.workspace));
-          },
-          async updateWorkspace(args) {
-            const workspaceId = typeof args.workspaceId === "string" ? args.workspaceId.trim() : "";
-            if (!workspaceId) {
-              throw new PaseoToolInputError("workspaceId is required when targeting a remote host");
-            }
-            const title = args.title as string | null | undefined;
-            const metadata = args.metadata as Record<string, JsonValue> | undefined;
-            if (title === undefined && metadata === undefined) {
-              throw new PaseoToolInputError(
-                "Specify at least one field to update: title or metadata",
-              );
-            }
-            // Apply metadata first so a host without entityMetadata fails before touching title.
-            if (metadata !== undefined) {
-              await client.setWorkspaceMetadata(workspaceId, metadata);
-            }
-            if (title !== undefined) {
-              await client.setWorkspaceTitle(workspaceId, title);
-            }
-            const updated = await client.findWorkspace(workspaceId);
-            if (!updated) throw new PaseoToolInputError(`Workspace ${workspaceId} not found`);
-            return result(workspaceSummary(updated));
-          },
-        }),
-      );
+      return input
+        .hosts()
+        .use(destination, async (client) =>
+          action(
+            createRemoteHostOperations(
+              client,
+              input.callerAgentId
+                ? { agentId: input.callerAgentId, serverId: input.serverId }
+                : null,
+              input.caller,
+              input.callerPolicy,
+            ),
+          ),
+        );
     },
   };
 }
+
+/**
+ * Host operations carried out over one daemon client. They use only that client's RPCs, so
+ * anything holding a client can run them: the daemon over a connected-host route, or the MCP
+ * gateway over its own connection. `caller` names the agent on whose behalf they run, if any.
+ * The destination can't see the caller, so `callerDefaults` resolves its background and mode
+ * defaults.
+ */
+export function createRemoteHostOperations(
+  client: DaemonClient,
+  caller: { agentId: string; serverId: string } | null,
+  callerDefaults: () => CallerDefaults | null = () => null,
+  callerPolicy?: Pick<AgentCallerPolicy, "assertMutableLabels">,
+): HostOperations {
+  return {
+    async createAgent(args) {
+      const parsed = remoteCreate.parse(args);
+      const { provider, model } = resolveRequiredProviderModel(parsed.provider);
+      callerPolicy?.assertMutableLabels(parsed.labels);
+      const defaults = callerDefaults();
+      // Same-provider children inherit the caller's mode, as they would on the same host.
+      const modeId =
+        parsed.settings?.modeId ??
+        (defaults?.provider === provider ? (defaults.currentModeId ?? undefined) : undefined);
+      const workspace = await client.findWorkspace(parsed.workspaceId);
+      if (!workspace) throw new Error(`Workspace ${parsed.workspaceId} not found`);
+      const labels = {
+        ...parsed.labels,
+        ...(caller ? parentAddressLabels(caller) : {}),
+      };
+      const snapshot = await client.createAgent({
+        config: {
+          provider,
+          model,
+          cwd: workspace.workspaceDirectory,
+          title: parsed.title,
+          modeId,
+          thinkingOptionId: parsed.settings?.thinkingOptionId,
+          featureValues: parsed.settings?.features,
+        },
+        workspaceId: parsed.workspaceId,
+        // Older hosts reject any background with a workspaceId, so a visible create omits it.
+        ...(inheritAgentBackground(parsed.background, defaults) ? { background: true } : {}),
+        labels,
+        initialPrompt: parsed.initialPrompt,
+        idempotencyKey: parsed.idempotencyKey,
+      });
+      return result({
+        agentId: snapshot.id,
+        type: snapshot.provider,
+        status: snapshot.status,
+        cwd: snapshot.cwd,
+        workspaceId: snapshot.workspaceId,
+        currentModeId: snapshot.currentModeId,
+        availableModes: snapshot.availableModes,
+      });
+    },
+    async sendPrompt(args, context) {
+      const requestedId = args.agentId as string;
+      const agent = (
+        await client.fetchAgent(requestedId).catch((error) => {
+          // Snapshot preflight precedes sendMessage, so failure is definitely unsent.
+          throw new HostOperationRejectedError(error);
+        })
+      )?.agent;
+      if (!agent) throw new HostOperationRejectedError(new Error(`Agent ${requestedId} not found`));
+      const agentId = agent.id;
+      // Human sends retain the established mode RPC on older connected hosts.
+      // Agent sends apply their requested mode when the recipient dispatches the batch.
+      if (!caller && args.sessionMode !== undefined) {
+        await client.setAgentMode(agentId, args.sessionMode as string);
+      }
+      await context.beforeRemotePromptSend?.(agentId).catch((error) => {
+        throw new HostOperationRejectedError(error);
+      });
+      const receipt = await client
+        .sendMessage(agentId, args.prompt as string, {
+          sessionMode: caller ? (args.sessionMode as string | undefined) : undefined,
+          sourceAgentId: caller?.agentId,
+          sourceAgentServerId: caller?.serverId,
+          activeTurnBehavior: args.activeTurnBehavior as AgentActiveTurnBehavior | undefined,
+        })
+        .catch((error) => {
+          if (isAmbiguousPromptFailure(error)) throw error;
+          throw new HostOperationRejectedError(error);
+        });
+      return result({
+        success: true,
+        ...receipt,
+        status: agent.status,
+        guidance:
+          receipt.deliveryStatus === "queued"
+            ? `${
+                // COMPAT(agentActiveTurnBehaviors): added in v0.17.2, remove after
+                // 2027-05-22 once connected-host floor >= v0.17.2. Older hosts return no guidance.
+                receipt.guidance ?? "Queued for delivery after the current turn ends."
+              } You will get notified when the prompted agent finishes, errors, or needs permission unless notifyOnFinish is false.`
+            : "Dispatch acknowledged. Observe completion using get_agent_status/get_agent_activity or SDK/RPC subscriptions and wait APIs.",
+      });
+    },
+    async getStatus(args) {
+      const agent = (await client.fetchAgent(args.agentId as string))?.agent;
+      if (!agent) throw new Error(`Agent ${args.agentId} not found`);
+      return result({ status: agent.status, snapshot: agent });
+    },
+    async getActivity(args) {
+      const requestedId = args.agentId as string;
+      const limit = args.limit as number | undefined;
+      const agent = (await client.fetchAgent(requestedId))?.agent;
+      if (!agent) throw new Error(`Agent ${requestedId} not found`);
+      const timeline = await client.fetchAgentTimeline(agent.id, {
+        direction: "tail",
+        limit: limit ?? 0,
+      });
+      return result({
+        agentId: agent.id,
+        ...summarizeAgentActivity(
+          timeline.entries.map((entry) => entry.item),
+          limit,
+        ),
+        currentModeId: agent.currentModeId,
+      });
+    },
+    async listAgents(args) {
+      const parsed = parseListAgentsArgs(args);
+
+      if (client.getLastServerInfoMessage()?.features?.discoveryQuery === true) {
+        return result(await fetchRemoteAgentsDirect(client, parsed));
+      }
+
+      // COMPAT(discoveryQuery): added in v0.20.x, remove fallback after 2027-06-06.
+      const collected = await fetchAllCompatAgents(client, parsed);
+      return result(selectCompatAgentMcpList(collected, parsed));
+    },
+    async listWorkspaces(args) {
+      const parsed = parseListWorkspacesArgs(args);
+
+      if (client.getLastServerInfoMessage()?.features?.discoveryQuery === true) {
+        return result(await fetchRemoteWorkspacesDirect(client, parsed));
+      }
+
+      // COMPAT(discoveryQuery): added in v0.20.x, remove fallback after 2027-06-06.
+      const collected = await fetchAllCompatWorkspaces(client, parsed);
+      return result(selectCompatWorkspaceMcpList(collected, parsed));
+    },
+    async inspectWorkspace(args) {
+      const workspaceId = typeof args.workspaceId === "string" ? args.workspaceId.trim() : "";
+      if (!workspaceId) {
+        throw new PaseoToolInputError("workspaceId is required when targeting a remote host");
+      }
+      const workspace =
+        client.getLastServerInfoMessage()?.features?.discoveryQuery === true
+          ? await client.fetchWorkspace(workspaceId)
+          : // COMPAT(discoveryQuery): added in v0.20.x, remove fallback after 2027-06-06.
+            await client.findWorkspace(workspaceId);
+      if (!workspace) {
+        throw new PaseoToolInputError(`Workspace ${workspaceId} not found`);
+      }
+      return result(toWorkspaceMcpInspectPayload(workspace));
+    },
+    async createWorkspace(args) {
+      const isolation = z.enum(["local", "worktree"]).parse(args.isolation);
+      const path = z.string().min(1).parse(args.path);
+      if (args.mode === "branch-off" && args.prNumber !== undefined) {
+        // As on the local host: branching off a pull request is the app's, not this tool's.
+        throw new Error("branch, prNumber, and forge require a checkout mode");
+      }
+      const response = await client.createWorkspace({
+        source:
+          isolation === "local"
+            ? { kind: "directory", path, projectId: args.projectId as string | undefined }
+            : {
+                kind: "worktree",
+                cwd: path,
+                projectId: args.projectId as string | undefined,
+                // A pull request with no mode is checked out, as it was before a pull request could be branched off.
+                action:
+                  args.mode === "branch-off" ||
+                  (args.mode === undefined && args.prNumber === undefined)
+                    ? "branch-off"
+                    : "checkout",
+                baseBranch: args.baseBranch as string | undefined,
+                branchName: args.branchName as string | undefined,
+                refName: args.branch as string | undefined,
+                githubPrNumber: args.prNumber as number | undefined,
+                worktreeSlug: args.worktreeSlug as string | undefined,
+              },
+        title: args.title as string | undefined,
+        ...(args.metadata !== undefined
+          ? {
+              metadata: applyRecordPatch<JsonValue>({}, args.metadata as Record<string, JsonValue>),
+            }
+          : {}),
+        background: inheritWorkspaceBackground(
+          args.background as boolean | undefined,
+          callerDefaults(),
+        ),
+      });
+      if (response.error || !response.workspace)
+        throw new Error(response.error ?? "Workspace creation failed");
+      return result(workspaceSummary(response.workspace));
+    },
+    async updateWorkspace(args) {
+      const workspaceId = typeof args.workspaceId === "string" ? args.workspaceId.trim() : "";
+      if (!workspaceId) {
+        throw new PaseoToolInputError("workspaceId is required when targeting a remote host");
+      }
+      const title = args.title as string | null | undefined;
+      const metadata = args.metadata as Record<string, JsonValue> | undefined;
+      if (title === undefined && metadata === undefined) {
+        throw new PaseoToolInputError("Specify at least one field to update: title or metadata");
+      }
+      // Apply metadata first so a host without entityMetadata fails before touching title.
+      if (metadata !== undefined) {
+        await client.setWorkspaceMetadata(workspaceId, metadata);
+      }
+      if (title !== undefined) {
+        await client.setWorkspaceTitle(workspaceId, title);
+      }
+      const updated = await client.findWorkspace(workspaceId);
+      if (!updated) throw new PaseoToolInputError(`Workspace ${workspaceId} not found`);
+      return result(workspaceSummary(updated));
+    },
+  };
+}
+
 function workspaceSummary(workspace: FetchWorkspacesEntry) {
   return {
     workspaceId: workspace.id,
