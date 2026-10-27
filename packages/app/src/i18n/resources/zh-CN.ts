@@ -878,6 +878,7 @@ export const zhCN: TranslationResources = {
         openFor: "打开 {{label}} 的菜单",
         copyResumeCommand: "复制恢复命令",
         copyAgentId: "复制智能体 ID",
+        openTerminal: "打开终端",
         copyTerminalId: "复制终端 ID",
         copyFilePath: "复制文件路径",
         rename: "重命名",

@@ -26,6 +26,7 @@ export function classifyBulkClosableTabs(
   tabs: WorkspaceTabDescriptor[],
   resolveAgentCloseKind: (agentId: string) => "archive" | "layout-only" = () => "archive",
   isPendingTerminal: (terminalId: string) => boolean = () => false,
+  isAgentTerminal: (terminalId: string) => boolean = () => false,
 ): BulkClosableTabGroups {
   const groups: BulkClosableTabGroups = {
     archiveAgentTabs: [],
@@ -45,7 +46,8 @@ export function classifyBulkClosableTabs(
       }
       continue;
     }
-    if (tab.target.kind === "terminal") {
+    // An agent's terminal outlives its tab, since the agent runs in it.
+    if (tab.target.kind === "terminal" && !isAgentTerminal(tab.target.terminalId)) {
       const entry = { tabId: tab.tabId, terminalId: tab.target.terminalId };
       if (isPendingTerminal(tab.target.terminalId)) {
         groups.pendingTerminalTabs.push(entry);

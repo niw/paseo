@@ -41,9 +41,14 @@ import {
   type CaptureTerminalLinesResult,
 } from "./terminal-capture.js";
 import type { TerminalReplayOptions, TerminalReplayMetadata } from "./terminal-replay.js";
-import type { TerminalDefaultColors } from "@getpaseo/protocol/messages";
+import type { TerminalAgentSession, TerminalDefaultColors } from "@getpaseo/protocol/messages";
 import { TerminalActivityTracker } from "./activity/terminal-activity-tracker.js";
 import { resolveDefaultTerminalShell } from "./default-terminal-shell.js";
+import {
+  ProgramStatusRecords,
+  type ProgramStatusActivity,
+  type ProgramStatusReport,
+} from "./activity/program-status.js";
 import type { TerminalActivity, TerminalActivityState } from "@getpaseo/protocol/terminal-activity";
 import { resolveTerminalPalette } from "./terminal-palette.js";
 
@@ -98,18 +103,23 @@ export interface TerminalSession {
   name: string;
   cwd: string;
   workspaceId: string;
+  /** The Paseo agent whose provider runs in this terminal. Only the daemon's sessions know it. */
+  agentId?: string;
   send(msg: ClientMessage): void;
   subscribe(listener: (msg: ServerMessage) => void): () => void;
   onExit(listener: (info: TerminalExitInfo) => void): () => void;
   onCommandFinished(listener: (info: TerminalCommandFinishedInfo) => void): () => void;
   onTitleChange(listener: (title?: string) => void): () => void;
   onActivityChange(listener: (transition: TerminalActivityTransition) => void): () => void;
+  onAgentSessionChange(listener: (agentSession: TerminalAgentSession | null) => void): () => void;
   getSize(): { rows: number; cols: number };
   getDefaultColors?(): TerminalDefaultColors | undefined;
   hasOutput(): boolean;
   getReplayPreamble(): string;
   getTitle(): string | undefined;
   getActivity(): TerminalActivity | null;
+  /** The agent session running in the terminal. Only the daemon's sessions look it up. */
+  getAgentSession(): TerminalAgentSession | null;
   setActivity(state: TerminalActivityState): void;
   clearActivityAttention(): boolean;
   getExitInfo(): TerminalExitInfo | null;
@@ -707,6 +717,8 @@ export async function createTerminal(
   let inputFlushImmediate: ReturnType<typeof setImmediate> | null = null;
   let stateRevision = 0;
   const activityTracker = new TerminalActivityTracker();
+  const programStatusRecords = new ProgramStatusRecords();
+  let programActivity: ProgramStatusActivity = null;
   const activityChangeListeners = new Set<(transition: TerminalActivityTransition) => void>();
 
   ensureNodePtySpawnHelperExecutableForCurrentPlatform();
@@ -738,6 +750,9 @@ export async function createTerminal(
       onWritePty: (data) => ptyProcess.write(data),
       onTitleChange: handleTerminalTitleChange,
       onCommandFinished: emitCommandFinished,
+      onShellPrompt: handleShellPrompt,
+      onProgramStatus: handleProgramStatus,
+      onFullReset: handleFullReset,
     },
   });
 
@@ -828,6 +843,34 @@ export async function createTerminal(
   }
   emitTitleChange(initialTitle);
 
+  // Terminals without program status reports keep hook-driven activity untouched.
+  function refreshProgramActivity(): void {
+    const nextActivity = programStatusRecords.deriveActivity();
+    if (nextActivity === programActivity) {
+      return;
+    }
+    programActivity = nextActivity;
+    activityTracker.applyProgramActivity(nextActivity);
+  }
+
+  function handleProgramStatus(report: ProgramStatusReport): void {
+    programStatusRecords.apply(report);
+    refreshProgramActivity();
+  }
+
+  // NOTE: A shell prompt ends working and blocked program status records. Only the shell
+  // integration's OSC 633 prompt counts, because Claude Code emits OSC 133 A inside its own UI
+  // to mark turns.
+  function handleShellPrompt(): void {
+    programStatusRecords.dropTransient();
+    refreshProgramActivity();
+  }
+
+  function handleFullReset(): void {
+    programStatusRecords.clear();
+    refreshProgramActivity();
+  }
+
   activityTracker.onChange((snapshot, previousSnapshot) => {
     if (disposed || killed) {
       return;
@@ -890,6 +933,7 @@ export async function createTerminal(
       inputFlushImmediate = null;
     }
     clearPendingTitleChange();
+    programStatusRecords.clear();
     activityTracker.dispose();
     // The emulator stays readable: the worker still reads the exited session's size, output and
     // replay while it publishes the exit. It is reclaimed with the session.
@@ -1028,7 +1072,8 @@ export async function createTerminal(
 
     switch (msg.type) {
       case "input": {
-        if (isTerminalActivityInterruptInput(msg.data)) {
+        // A program reporting OSC 7501 status says itself when an interrupt stops it.
+        if (isTerminalActivityInterruptInput(msg.data) && programActivity === null) {
           activityTracker.interrupt();
         }
         pendingInput += msg.data;
@@ -1143,11 +1188,25 @@ export async function createTerminal(
     return toTerminalActivity(activityTracker.getSnapshot());
   }
 
+  // NOTE: The daemon looks up the agent session from the program's pid, so the worker's
+  // terminal reports none and never changes it.
+  function getAgentSession(): TerminalAgentSession | null {
+    return null;
+  }
+
+  function onAgentSessionChange(): () => void {
+    return () => {};
+  }
+
   function setActivity(state: TerminalActivityState): void {
     activityTracker.set(state);
   }
 
+  // A blocked program still waits for its answer, so focus does not mark it as seen.
   function clearActivityAttention(): boolean {
+    if (programActivity === "needs_input") {
+      return false;
+    }
     return activityTracker.clearAttention();
   }
 
@@ -1267,6 +1326,7 @@ export async function createTerminal(
     onCommandFinished,
     onTitleChange,
     onActivityChange,
+    onAgentSessionChange,
     getSize,
     getDefaultColors: () => activeDefaultColors,
     serializeReplay,
@@ -1275,6 +1335,7 @@ export async function createTerminal(
     getReplayPreamble,
     getTitle,
     getActivity,
+    getAgentSession,
     setActivity,
     clearActivityAttention,
     setTitle,

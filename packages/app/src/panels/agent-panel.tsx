@@ -99,7 +99,7 @@ import type { DictationTarget } from "@/dictation";
 import type { PaneHost } from "@/panels/panel-manifest";
 import { useAgentFactsLine } from "@/panels/agent-facts-line";
 import { PaneSubtitle } from "@/panels/pane-subtitle";
-import { definePanel } from "@/panels/panel-registry";
+import { definePanel, type PanelDescriptor } from "@/panels/panel-registry";
 import { RenderProfile } from "@/utils/render-profiler";
 import { buildDraftPanelDescriptor } from "@/panels/draft-panel-descriptor";
 import { HostRefusalAlert } from "@/hosts/host-refusal-alert";
@@ -475,9 +475,26 @@ export function AgentConversationPanel() {
   );
 }
 
+function useAgentPanelDescriptor(
+  target: { kind: "agent"; agentId: string },
+  context: { serverId: string; workspaceId: string },
+): PanelDescriptor {
+  const descriptor = useAgentDescriptor(target, context);
+  const hasAgentTerminal = useSessionStore((state) => {
+    const session = state.sessions[context.serverId];
+    const agent =
+      session?.agents?.get(target.agentId) ?? session?.agentDetails?.get(target.agentId);
+    return agent?.capabilities.supportsTerminal === true;
+  });
+  return useMemo(
+    () => (hasAgentTerminal ? { ...descriptor, hasAgentTerminal } : descriptor),
+    [descriptor, hasAgentTerminal],
+  );
+}
+
 export const agentPanelRegistration = definePanel("agent", {
   component: AgentConversationPanel,
-  useDescriptor: useAgentDescriptor,
+  useDescriptor: useAgentPanelDescriptor,
 });
 
 export function useDraftPanelDescriptor(

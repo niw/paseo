@@ -30,6 +30,15 @@ describe("workspace terminal state", () => {
         scriptTerminalIds,
       }),
     ).toEqual(["terminal-1"]);
+    expect(
+      collectStandaloneTerminalIds({
+        terminals: [
+          listedTerminal("terminal-1"),
+          { ...listedTerminal("claude"), agentId: "agent-1" },
+        ],
+        scriptTerminalIds: new Set(),
+      }),
+    ).toEqual(["terminal-1"]);
   });
 
   it("updates terminal cache entries for created and closed terminals", () => {

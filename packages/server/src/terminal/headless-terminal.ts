@@ -1,4 +1,5 @@
 import { TerminalInputModeTracker } from "@getpaseo/protocol/terminal-input-mode";
+import { toProgramStatusReport, type ProgramStatusReport } from "./activity/program-status.js";
 import { loadGhosttyVtModule, type GhosttyVtModule } from "./ghostty-vt/index.js";
 import {
   captureTerminalLines,
@@ -10,7 +11,7 @@ import type { TerminalReplayOptions } from "./terminal-replay.js";
 import { formatColorSchemeChangeReport, type ResolvedTerminalPalette } from "./terminal-palette.js";
 
 const DEFAULT_SCROLLBACK_LINES = 10_000;
-const OSC_COMMAND_FINISHED_PREFIX = "633;";
+const OSC_SHELL_INTEGRATION_PREFIX = "633;";
 
 export interface TerminalCommandFinishedInfo {
   exitCode: number | null;
@@ -26,6 +27,12 @@ export interface HeadlessTerminalCallbacks {
   onTitleChange(title: string): void;
   /** Fired on OSC 633;D[;exitCode] command completion. */
   onCommandFinished(info: TerminalCommandFinishedInfo): void;
+  /** Fired on the shell integration's OSC 633;A prompt start. */
+  onShellPrompt?(): void;
+  /** Fired on an OSC 7501 program status report. */
+  onProgramStatus?(report: ProgramStatusReport): void;
+  /** Fired on RIS (`ESC c`). */
+  onFullReset?(): void;
 }
 
 export interface HeadlessTerminalOptions {
@@ -176,16 +183,21 @@ export async function createHeadlessTerminalEmulator(
       onTitleChange: (title) => callbacks.onTitleChange(title),
       onUnknownOsc: (content) => {
         // OSC 633 is not an OSC libghostty-vt implements, so it arrives here.
-        if (!content.startsWith(OSC_COMMAND_FINISHED_PREFIX)) {
+        if (!content.startsWith(OSC_SHELL_INTEGRATION_PREFIX)) {
           return;
         }
-        const commandFinished = parseCommandFinishedOsc(
-          content.slice(OSC_COMMAND_FINISHED_PREFIX.length),
-        );
+        const data = content.slice(OSC_SHELL_INTEGRATION_PREFIX.length);
+        if (data === "A") {
+          callbacks.onShellPrompt?.();
+          return;
+        }
+        const commandFinished = parseCommandFinishedOsc(data);
         if (commandFinished) {
           callbacks.onCommandFinished(commandFinished);
         }
       },
+      onProgramStatus: (status) => callbacks.onProgramStatus?.(toProgramStatusReport(status)),
+      onReset: () => callbacks.onFullReset?.(),
       onRecovered: (error) => {
         // The fresh screen reports no input modes, so replay must not either.
         inputModes.reset();

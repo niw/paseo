@@ -8,6 +8,7 @@ import Copy from "lucide-react-native/icons/copy";
 import CopyX from "lucide-react-native/icons/copy-x";
 import Pencil from "lucide-react-native/icons/pencil";
 import RotateCw from "lucide-react-native/icons/rotate-cw";
+import Terminal from "lucide-react-native/icons/terminal";
 import X from "lucide-react-native/icons/x";
 import {
   ContextMenuContent,
@@ -22,6 +23,8 @@ import {
   type WorkspaceTabMenuEntry,
   type WorkspaceTabMenuLabels,
 } from "@/screens/workspace/workspace-tab-menu";
+import { useOpenAgentTerminal } from "@/screens/workspace/use-open-workspace-terminal-tab";
+import { useCopyResumeCommand } from "@/screens/workspace/use-copy-resume-command";
 import type { WorkspaceTabDescriptor } from "@/screens/workspace/workspace-tabs-types";
 import type { Theme } from "@/styles/theme";
 import { useWorkspaceRef, useWorkspaceScreenModel } from "@/workspace/context";
@@ -32,6 +35,7 @@ const DROPDOWN_WIDTH = 220;
 const ThemedX = withUnistyles(X);
 const ThemedCopy = withUnistyles(Copy);
 const ThemedRotateCw = withUnistyles(RotateCw);
+const ThemedTerminal = withUnistyles(Terminal);
 const ThemedArrowLeftToLine = withUnistyles(ArrowLeftToLine);
 const ThemedArrowRightToLine = withUnistyles(ArrowRightToLine);
 const ThemedCopyX = withUnistyles(CopyX);
@@ -51,6 +55,7 @@ export function TabMenu({
   paneId,
   index,
   tabCount,
+  presentation,
   dismissHover,
   onReloadAgent,
 }: TabMenuProps) {
@@ -61,6 +66,7 @@ export function TabMenu({
     () => ({
       copyResumeCommand: t("workspace.tabs.menu.copyResumeCommand"),
       copyAgentId: t("workspace.tabs.menu.copyAgentId"),
+      openTerminal: t("workspace.tabs.menu.openTerminal"),
       copyTerminalId: t("workspace.tabs.menu.copyTerminalId"),
       rename: t("workspace.tabs.menu.rename"),
       closeAbove: t("workspace.tabs.menu.closeAbove"),
@@ -81,15 +87,22 @@ export function TabMenu({
     },
     [dialogs, dismissHover],
   );
+  const onCopyTerminalResumeCommand = useCopyResumeCommand();
+  const onOpenAgentTerminal = useOpenAgentTerminal(workspace);
+  const { hasAgentTerminal, agentSession: terminalAgentSession } = presentation;
   const { contextMenuTestId, menuEntries } = useMemo(
     () =>
       buildWorkspaceDesktopTabActions({
         tab,
         index,
         tabCount,
+        hasAgentTerminal,
+        onOpenAgentTerminal,
         onCopyResumeCommand: commands.copy.resumeCommand,
         onCopyAgentId: commands.copy.agentId,
         onCopyTerminalId: commands.copy.terminalId,
+        terminalAgentSession,
+        onCopyTerminalResumeCommand,
         onReloadAgent,
         onRenameTab: handleRename,
         onCloseTab: commands.tabs.close,
@@ -98,7 +111,20 @@ export function TabMenu({
         onCloseOtherTabs: (tabId) => commands.tabs.closeOthers(tabId, paneId),
         labels,
       }),
-    [commands, handleRename, index, labels, onReloadAgent, paneId, tab, tabCount],
+    [
+      commands,
+      handleRename,
+      hasAgentTerminal,
+      index,
+      labels,
+      onCopyTerminalResumeCommand,
+      onOpenAgentTerminal,
+      onReloadAgent,
+      paneId,
+      tab,
+      tabCount,
+      terminalAgentSession,
+    ],
   );
   const content = { workspace, tab, testId: contextMenuTestId, entries: menuEntries };
 
@@ -158,6 +184,8 @@ function TabContextMenuItem({
 }) {
   const leading = useMemo(() => {
     switch (entry.icon) {
+      case "terminal":
+        return <ThemedTerminal size={16} uniProps={mutedColorMapping} />;
       case "copy":
         return <ThemedCopy size={16} uniProps={mutedColorMapping} />;
       case "rotate-cw":

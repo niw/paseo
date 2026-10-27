@@ -45,6 +45,27 @@ For native rendering, use the scripts in `packages/app/e2e/mobile/terminal-rende
 
 Installing terminal agent hooks edits the user's real agent config, so it is opt-in. Hooks fail open, and uninstalling removes only Paseo's own entries.
 
+## Program status
+
+The worker tracks [OSC 7501](https://www.superlogical.com/rex/docs/build/program-status) program status (`terminal/activity/program-status.ts`). It needs no agent config, so it also works over SSH and in containers.
+
+- libghostty-vt parses and validates OSC 7501 and never reports it as an unknown OSC: bind its `PROGRAM_STATUS` callback. It also answers Claude Code's `OSC 7501 ; ?` query, without which Claude Code reports nothing.
+- Any `blocked` record is needs-input, then any `working` record is working, then any `done` or `error` record is finished, then idle. Idle after working is plain idle: a program reports unseen results as `done`.
+- Claude Code reports idle when the user interrupts a turn, so an interrupt key leaves program status alone. It keeps working after Escape when it runs a queued prompt, and sends nothing new while its state stays the same.
+- Working and blocked records end at the shell integration's OSC 633 `A`. Never use OSC 133 `A`: Claude Code emits it inside its own UI. RIS clears every record.
+- A record's `msg` stays in the worker. Carrying it needs a worker protocol bump.
+- A terminal with an `agentId` sends no terminal notifications and adds no workspace status. Its agent reports for it, and Claude Code keeps reporting working while a background shell runs after its turn.
+
+## Agent session
+
+The daemon looks up the Claude Code session in a terminal (`terminal/agent-session/claude.ts`) for "Copy resume command". It matches `<config dir>/sessions/<pid>.json` against the terminal program and its descendants after an activity change, a finished command, or adopting a terminal.
+
+- The session file is internal to Claude Code. Anything unexpected reads as no session, never as an error.
+- The outermost Claude process wins, so a Claude a tool starts inside another does not replace the one the user talks to.
+- Claude Code can report status before it writes its session file, so a miss retries a few times.
+- A Claude Code that inherits a parent session's variables acts as a child and writes no session file. Terminals drop `CLAUDE_PARENT_SESSION_ENV_KEYS` from the daemon's environment.
+- Only terminals with an activity run `ps`. Windows is not supported.
+
 ## Known limits
 
 - macOS can miss a HUP-ignoring child of a shell that exited before cleanup started.

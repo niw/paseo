@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   loadGhosttyVtModule,
+  type GhosttyProgramStatus,
   type GhosttyVtModule,
   type GhosttyVtCallbacks,
   type GhosttyVtPalette,
@@ -151,6 +152,32 @@ describe("terminal queries", () => {
     expect(harness.titles).toEqual(["first", "second"]);
     expect(harness.oscs).toEqual(["633;D;130", "633;D"]);
     expect(harness.replies).toEqual([]);
+  });
+
+  it("answers the OSC 7501 query and decodes program status reports", () => {
+    const statuses: GhosttyProgramStatus[] = [];
+    const harness = open({}, { onProgramStatus: (status) => statuses.push(status) });
+    expect(ask(harness, "\x1b]7501;?\x1b\\")).toEqual([
+      "\x1b]7501;?:states=idle,working,done,blocked,error:kinds=permission,question,auth\x1b\\",
+    ]);
+    const message = Buffer.from("approve Bash: ls").toString("base64");
+    harness.terminal.write(
+      `\x1b]7501;id=a/b:state=blocked:kind=permission:app=claude:msg=${message}\x07`,
+    );
+    harness.terminal.write("\x1b]7501;state=clear\x07\x1b]7501;state=sleeping\x07");
+    expect(statuses).toEqual([
+      {
+        state: "blocked",
+        kind: "permission",
+        progress: -1,
+        id: "a/b",
+        app: "claude",
+        title: "",
+        message: "approve Bash: ls",
+      },
+      { state: "clear", kind: null, progress: -1, id: "", app: "", title: "", message: "" },
+    ]);
+    expect(harness.oscs).toEqual([]);
   });
 
   it("says whether the program asked for color scheme change reports", () => {

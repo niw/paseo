@@ -156,6 +156,16 @@ function captureTabSnapshot(
   };
 }
 
+/** Whether an agent runs in the terminal, as far as the cached terminal lists know. */
+function isAgentTerminal(queryClient: QueryClient, serverId: string, terminalId: string): boolean {
+  return queryClient
+    .getQueriesData<ListTerminalsPayload>({ queryKey: buildHostTerminalsQueryKey(serverId) })
+    .some(
+      ([, data]) =>
+        data?.terminals.some((terminal) => terminal.id === terminalId && terminal.agentId) ?? false,
+    );
+}
+
 function getLayoutTabs(workspaceKey: string): WorkspaceTabDescriptor[] {
   const layout = useWorkspaceLayoutStore.getState().layoutByWorkspace[workspaceKey];
   if (!layout) {
@@ -532,6 +542,10 @@ export function createWorkspaceTabClose(ports: WorkspaceTabClosePorts) {
     terminalId: string;
   }): Promise<boolean> {
     const { workspaceKey, serverId, tabId, terminalId } = input;
+    // An agent's terminal keeps running for the agent, so closing its tab only hides it.
+    if (isAgentTerminal(ports.queryClient, serverId, terminalId)) {
+      return removeTab(workspaceKey, serverId, tabId, { kind: "terminal", terminalId });
+    }
     if (ports.pendingTerminals?.has(workspaceKey, terminalId)) {
       removeTab(workspaceKey, serverId, tabId, { kind: "terminal", terminalId });
       ports.pendingTerminals.cancel(workspaceKey, terminalId);
@@ -705,6 +719,7 @@ export function createWorkspaceTabClose(ports: WorkspaceTabClosePorts) {
             ? "layout-only"
             : "archive",
         (terminalId) => ports.pendingTerminals?.has(workspaceKey, terminalId) ?? false,
+        (terminalId) => isAgentTerminal(ports.queryClient, serverId, terminalId),
       );
     const tabsToConfirm = pickTabs(workspaceKey, tabIds);
     if (tabsToConfirm.length === 0) {

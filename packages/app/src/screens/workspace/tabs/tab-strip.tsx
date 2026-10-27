@@ -306,6 +306,7 @@ export interface TabStripItem {
 export interface TabMenuContext {
   index: number;
   tabCount: number;
+  presentation: WorkspaceTabPresentation;
   /** For a menu row that covers the tab without the pointer leaving it. */
   dismissHover: () => void;
 }
@@ -635,7 +636,7 @@ function TabChip({
           </View>
         ) : null}
 
-        {renderMenu(tab, { index, tabCount, dismissHover })}
+        {renderMenu(tab, { index, tabCount, presentation, dismissHover })}
       </ContextMenu>
     </View>
   );

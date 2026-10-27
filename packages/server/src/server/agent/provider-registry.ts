@@ -38,6 +38,7 @@ import {
 } from "./provider-instances/index.js";
 import type { WorkspaceGitService } from "../workspace-git-service.js";
 import type { ManagedProcessRegistry } from "../managed-processes/managed-processes.js";
+import type { TerminalManager } from "../../terminal/terminal-manager.js";
 import type {
   AgentProviderRuntimeSettingsMap,
   ProviderOverride,
@@ -45,6 +46,7 @@ import type {
   ProviderRuntimeSettings,
 } from "./provider-launch-config.js";
 import { ClaudeAgentClient } from "./providers/claude/agent.js";
+import { ClaudeTerminalAgentClient } from "./providers/claude/terminal/agent.js";
 import { CodexAppServerAgentClient } from "./providers/codex-app-server-agent.js";
 import { CopilotACPAgentClient } from "./providers/copilot-acp-agent.js";
 import { CursorACPAgentClient } from "./providers/cursor-acp-agent.js";
@@ -174,6 +176,7 @@ export interface BuildProviderRegistryOptions {
   providerOverrides?: Record<string, ProviderOverride>;
   workspaceGitService?: Pick<WorkspaceGitService, "resolveRepoRoot">;
   managedProcesses?: ManagedProcessRegistry;
+  terminalManager?: TerminalManager;
   isDev?: boolean;
   ompRuntime?: OmpRuntime;
   openCodeBridge?: OpenCodeBridge;
@@ -187,7 +190,7 @@ export interface BuildProviderRegistryOptions {
 
 interface ProviderClientFactoryOptions extends Pick<
   BuildProviderRegistryOptions,
-  "workspaceGitService" | "managedProcesses" | "ompRuntime"
+  "workspaceGitService" | "managedProcesses" | "ompRuntime" | "terminalManager"
 > {
   openCodeBridge?: OpenCodeBridge;
   providerInstance?: ProviderInstanceIdentity;
@@ -246,6 +249,12 @@ const PROVIDER_CLIENT_FACTORIES: Record<string, ProviderClientFactory> = {
     new ClaudeAgentClient({
       logger,
       runtimeSettings,
+    }),
+  "claude-terminal": (logger, runtimeSettings, options) =>
+    new ClaudeTerminalAgentClient({
+      logger,
+      runtimeSettings,
+      terminalManager: options?.terminalManager,
     }),
   codex: (logger, runtimeSettings, options) =>
     new CodexAppServerAgentClient(logger, runtimeSettings, {
@@ -565,6 +574,7 @@ export function wrapSessionProvider(provider: AgentProvider, inner: AgentSession
     revertConversation: inner.revertConversation?.bind(inner),
     revertFiles: inner.revertFiles?.bind(inner),
     revertBoth: inner.revertBoth?.bind(inner),
+    startTerminal: inner.startTerminal?.bind(inner),
     tryHandleOutOfBand: inner.tryHandleOutOfBand?.bind(inner),
   } satisfies ForwardedAgentSession;
 }
@@ -958,6 +968,7 @@ function registerBuiltinProviders(
     | "managedProcesses"
     | "ompRuntime"
     | "openCodeBridge"
+    | "terminalManager"
     | "isDev"
     | "builtinInstanceHooks"
   >,
@@ -985,6 +996,7 @@ function registerBuiltinProviders(
           managedProcesses: options.managedProcesses,
           ompRuntime: options.ompRuntime,
           openCodeBridge: options.openCodeBridge,
+          terminalManager: options.terminalManager,
           providerInstance,
         }),
     });
@@ -1296,6 +1308,7 @@ export function buildProviderRegistry(
     managedProcesses: options?.managedProcesses,
     ompRuntime: options?.ompRuntime,
     openCodeBridge: options?.openCodeBridge,
+    terminalManager: options?.terminalManager,
     isDev: options?.isDev === true,
     builtinInstanceHooks: options?.builtinInstanceHooks,
   });

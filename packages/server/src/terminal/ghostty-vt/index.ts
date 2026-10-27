@@ -17,6 +17,7 @@ export type {
   GhosttyVtTerminalOptions,
 } from "./internal/terminal.js";
 export type { GhosttyVtTerminal } from "./internal/terminal.js";
+export type { GhosttyProgramStatus } from "./internal/runtime.js";
 
 export interface GhosttyVtModuleSource {
   /**

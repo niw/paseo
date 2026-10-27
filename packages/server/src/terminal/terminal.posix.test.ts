@@ -205,6 +205,43 @@ process.stdin.on("data", (chunk) => {
 process.stdout.write(query);
 `;
 
+const PROGRAM_STATUS_HELPER_SCRIPT = `process.stdin.setRawMode(true);
+process.stdin.resume();
+let buf = "";
+const timer = setTimeout(() => {
+  process.stdout.write("PROGRAM_STATUS_TIMEOUT\\n");
+  process.exit(2);
+}, 2500);
+process.stdin.on("data", (chunk) => {
+  buf += chunk.toString("binary");
+  const match = buf.match(/\\x1b\\]7501;\\?[^\\x1b\\x07]*(\\x1b\\\\|\\x07)/);
+  if (!match) {
+    return;
+  }
+  clearTimeout(timer);
+  process.stdout.write("\\x1b]7501;state=blocked:app=claude-code:kind=permission:msg=YXBwcm92ZSBCYXNoOiBscw==\\x1b\\\\");
+  process.stdout.write("PROGRAM_STATUS_OK:" + match[0].replace(/\\x1b/g, "ESC") + "\\n");
+  process.exit(0);
+});
+process.stdout.write("\\x1b]7501;?\\x1b\\\\");
+`;
+
+const WORKING_PROGRAM_STATUS_HELPER_SCRIPT = `process.stdin.setRawMode(true);
+process.stdin.resume();
+process.stdout.write("\\x1b]7501;state=working:app=claude-code\\x1b\\\\");
+process.stdin.on("data", () => {
+  process.stdout.write("KEY_RECEIVED\\n");
+});
+`;
+
+function isProgramStatusOkLine(line: string): boolean {
+  return line.startsWith("PROGRAM_STATUS_OK:");
+}
+
+function hasProgramStatusOkLine(state: ReturnType<TerminalSession["getState"]>): boolean {
+  return getLines(state).some(isProgramStatusOkLine);
+}
+
 const OSC_COLOR_HELPER_SCRIPT = `process.stdin.setRawMode(true);
 process.stdin.resume();
 const code = process.argv[2];
@@ -1290,6 +1327,85 @@ describe.skipIf(isPlatform("win32"))("terminal POSIX-only", () => {
 
       await runAtPrompt(session, `${process.execPath} ${schemeHelper} query`);
       await waitForOutputLine(session, "SCHEME_QUERY_OK:1");
+    });
+
+    it("answers OSC 7501 feature detection and applies program status reports", async () => {
+      const helperPath = writeHelper(
+        "terminal-program-status-helper-",
+        PROGRAM_STATUS_HELPER_SCRIPT,
+      );
+
+      const session = trackSession(
+        await createTerminal({
+          workspaceId: "ws-test",
+          cwd: "/tmp",
+          shell: "/bin/sh",
+          env: { PS1: "$ " },
+        }),
+      );
+      await waitForLines(session, ["$"]);
+
+      session.send({ type: "input", data: `${process.execPath} ${helperPath}\r` });
+      await waitForState(session, hasProgramStatusOkLine);
+
+      const ack = getLines(await readTerminalState(session)).find(isProgramStatusOkLine) ?? "";
+      expect(ack).toMatch(/^PROGRAM_STATUS_OK:ESC\]7501;\?:states=/);
+      expect(session.getActivity()).toMatchObject({
+        state: "idle",
+        attentionReason: "needs_input",
+      });
+      expect(getLines(await readTerminalState(session)).join("\n")).not.toContain("7501;state");
+    });
+
+    it("keeps a blocked program's attention when the terminal is focused", async () => {
+      const helperPath = writeHelper(
+        "terminal-program-status-blocked-",
+        PROGRAM_STATUS_HELPER_SCRIPT,
+      );
+
+      const session = trackSession(
+        await createTerminal({
+          workspaceId: "ws-test",
+          cwd: "/tmp",
+          shell: "/bin/sh",
+          env: { PS1: "$ " },
+        }),
+      );
+      await waitForLines(session, ["$"]);
+      session.send({ type: "input", data: `${process.execPath} ${helperPath}\r` });
+      await waitForState(session, hasProgramStatusOkLine);
+
+      expect(session.clearActivityAttention()).toBe(false);
+      expect(session.getActivity()).toMatchObject({
+        state: "idle",
+        attentionReason: "needs_input",
+      });
+    });
+
+    it("keeps program status activity when an interrupt key is sent", async () => {
+      const helperPath = writeHelper(
+        "terminal-program-status-working-",
+        WORKING_PROGRAM_STATUS_HELPER_SCRIPT,
+      );
+
+      const session = trackSession(
+        await createTerminal({
+          workspaceId: "ws-test",
+          cwd: "/tmp",
+          shell: "/bin/sh",
+          env: { PS1: "$ " },
+        }),
+      );
+      await waitForLines(session, ["$"]);
+      session.send({ type: "input", data: `${process.execPath} ${helperPath}\r` });
+      await waitForState(session, () => session.getActivity()?.state === "working");
+
+      session.send({ type: "input", data: "\x1b" });
+      await waitForState(session, (state) =>
+        getLines(state).some((line) => line.includes("KEY_RECEIVED")),
+      );
+
+      expect(session.getActivity()).toMatchObject({ state: "working" });
     });
   });
 

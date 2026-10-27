@@ -39,6 +39,10 @@ export interface GhosttyAbi {
   readonly screen: Readonly<Record<"PRIMARY" | "ALTERNATE", number>>;
   readonly colorScheme: Readonly<Record<"LIGHT" | "DARK", number>>;
   readonly unknownSequenceTagOsc: number;
+  readonly programStatusState: Readonly<
+    Record<"IDLE" | "WORKING" | "DONE" | "BLOCKED" | "ERROR" | "CLEAR", number>
+  >;
+  readonly programStatusKind: Readonly<Record<"NONE" | "PERMISSION" | "QUESTION" | "AUTH", number>>;
   readonly layout: {
     readonly point: { size: number; tag: number; x: number; y: number };
     readonly selection: { size: number; start: number; end: number; rectangle: number };
@@ -57,6 +61,17 @@ export interface GhosttyAbi {
       oscTruncated: number;
       oscContentPtr: number;
       oscContentLen: number;
+    };
+    readonly programStatus: {
+      state: number;
+      kind: number;
+      progress: number;
+      id: number;
+      app: number;
+      title: number;
+      message: number;
+      stringPtr: number;
+      stringLen: number;
     };
   };
 }
@@ -78,6 +93,7 @@ const OPTION_NAMES = [
   "UNKNOWN_MAX_BYTES",
   "RESIZE_PULL_SCROLLBACK",
   "RESET",
+  "PROGRAM_STATUS",
 ] as const;
 
 const DATA_NAMES = [
@@ -176,6 +192,20 @@ export function readAbi(typeJson: unknown): GhosttyAbi {
     screen: pick("GhosttyTerminalScreen", types.GhosttyTerminalScreen, ["PRIMARY", "ALTERNATE"]),
     colorScheme: pick("GhosttyColorScheme", types.GhosttyColorScheme, ["LIGHT", "DARK"]),
     unknownSequenceTagOsc: single("GhosttyTerminalUnknownSequenceTag", "OSC"),
+    programStatusState: pick("GhosttyProgramStatusState", types.GhosttyProgramStatusState, [
+      "IDLE",
+      "WORKING",
+      "DONE",
+      "BLOCKED",
+      "ERROR",
+      "CLEAR",
+    ]),
+    programStatusKind: pick("GhosttyProgramStatusKind", types.GhosttyProgramStatusKind, [
+      "NONE",
+      "PERMISSION",
+      "QUESTION",
+      "AUTH",
+    ]),
     layout: {
       point: {
         size: sizeOf("GhosttyPoint"),
@@ -213,6 +243,17 @@ export function readAbi(typeJson: unknown): GhosttyAbi {
         oscTruncated: describe("GhosttyTerminalUnknownSequence", "value", "osc", "truncated"),
         oscContentPtr: describe("GhosttyTerminalUnknownSequence", "value", "osc", "content", "ptr"),
         oscContentLen: describe("GhosttyTerminalUnknownSequence", "value", "osc", "content", "len"),
+      },
+      programStatus: {
+        state: describe("GhosttyTerminalProgramStatus", "state"),
+        kind: describe("GhosttyTerminalProgramStatus", "kind"),
+        progress: describe("GhosttyTerminalProgramStatus", "progress"),
+        id: describe("GhosttyTerminalProgramStatus", "id"),
+        app: describe("GhosttyTerminalProgramStatus", "app"),
+        title: describe("GhosttyTerminalProgramStatus", "title"),
+        message: describe("GhosttyTerminalProgramStatus", "message"),
+        stringPtr: describe("GhosttyString", "ptr"),
+        stringLen: describe("GhosttyString", "len"),
       },
     },
   };

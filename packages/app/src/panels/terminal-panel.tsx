@@ -1,10 +1,8 @@
 import { useRetainedPanelActive } from "@/components/retained-panel";
 import { useCallback, useLayoutEffect, useMemo, useSyncExternalStore } from "react";
-import { useHostQuery } from "@/data/host-query";
 import { useTranslation } from "react-i18next";
 import Terminal from "lucide-react-native/icons/terminal";
 import invariant from "tiny-invariant";
-import type { ListTerminalsResponse } from "@getpaseo/protocol/messages";
 import { deriveTerminalActivityStatusBucket } from "@getpaseo/protocol/terminal-activity";
 import { openUrlInWorkspaceBrowser } from "@/desktop/browser/open-url-in-workspace";
 import { usePaneContext, usePaneFocus, usePaneTarget } from "@/panels/pane-context";
@@ -12,12 +10,11 @@ import { createLazyPanel } from "@/panels/lazy-panel";
 import { PanelLoading } from "@/panels/panel-loading";
 import { definePanel, type PanelDescriptor } from "@/panels/panel-registry";
 import { terminalTabLabel } from "@/panels/tab-labels";
-import { queryClient } from "@/data/query-client";
-import { buildTerminalsQueryKey } from "@/screens/workspace/terminals/state";
+import { useWorkspaceTerminalList } from "@/screens/workspace/terminals/use-workspace-terminal-list";
 import { showExplorerSidebar } from "@/workspace-tabs/explorer-sidebar";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import { useSessionStore } from "@/stores/session-store";
-import { useWorkspaceDirectory, useWorkspaceFields } from "@/stores/session-store-hooks";
+import { useWorkspaceFields } from "@/stores/session-store-hooks";
 import { openWorkspaceExplorerDirectory } from "@/file-explorer/workspace-tree";
 import { useOpenOutsideWorkspaceFolder } from "@/workspace/open-in-file-manager/outside-folder";
 import { useOptionalWorkspaceScreenModel, useWorkspaceScreenModel } from "@/workspace/context";
@@ -32,8 +29,6 @@ const TerminalPane = createLazyPanel(
   <PanelLoading testID="terminal-panel-loading" />,
 );
 
-type ListTerminalsPayload = ListTerminalsResponse["payload"];
-
 const NOOP_SUBSCRIBE = () => () => {};
 
 function useTerminalPanelDescriptor(
@@ -46,36 +41,14 @@ function useTerminalPanelDescriptor(
     model ? model.pendingCreations.subscribe : NOOP_SUBSCRIBE,
     () => (model ? model.pendingCreations.get(target.terminalId) : null),
   );
-  const workspaceDirectory = useWorkspaceDirectory(context.serverId, context.workspaceId);
-  const terminalsQuery = useHostQuery(
-    {
-      serverId: context.serverId,
-      queryKey: buildTerminalsQueryKey(
-        context.serverId,
-        workspaceDirectory,
-        context.workspaceId || null,
-      ),
-      enabled: Boolean(workspaceDirectory),
-      dataShape: "value",
-      staleTimeMs: 5_000,
-      refetchOnMount: false,
-      read: async (hostClient): Promise<ListTerminalsPayload> => {
-        if (!workspaceDirectory) {
-          throw new Error("Workspace directory not found");
-        }
-        return hostClient.listTerminals(workspaceDirectory, undefined, {
-          workspaceId: context.workspaceId || undefined,
-        });
-      },
-    },
-    queryClient,
-  );
+  const terminalsQuery = useWorkspaceTerminalList(context);
   const terminal =
     terminalsQuery.data?.terminals.find((entry) => entry.id === target.terminalId) ?? null;
   const fallbackLabel = t("workspace.tabs.fallback.terminal");
   const label = pendingCreation
     ? (pendingCreation.label ?? fallbackLabel)
     : terminalTabLabel(terminal, fallbackLabel);
+  const agentSession = terminal?.agentSession;
 
   return {
     label,
@@ -84,6 +57,7 @@ function useTerminalPanelDescriptor(
     titleState: pendingCreation || !terminalsQuery.isPending ? "ready" : "loading",
     icon: Terminal,
     statusBucket: deriveTerminalActivityStatusBucket(terminal?.activity),
+    ...(agentSession ? { agentSession } : {}),
   };
 }
 

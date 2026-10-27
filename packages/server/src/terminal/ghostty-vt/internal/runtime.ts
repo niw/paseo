@@ -51,6 +51,7 @@ const CALLBACK_OPTION = {
   device_attributes: "DEVICE_ATTRIBUTES",
   color_scheme: "COLOR_SCHEME",
   reset: "RESET",
+  program_status: "PROGRAM_STATUS",
 } as const satisfies Record<string, keyof GhosttyAbi["option"]>;
 
 export type CallbackName = keyof typeof CALLBACK_OPTION;
@@ -76,6 +77,20 @@ export interface GhosttyCallbackHandlers {
   deviceAttributes(): DeviceAttributesReply;
   colorScheme(): "light" | "dark";
   reset(): void;
+  /** An OSC 7501 report the library accepted. */
+  programStatus(status: GhosttyProgramStatus): void;
+}
+
+/** GhosttyTerminalProgramStatus, decoded. Empty strings stand for absent fields. */
+export interface GhosttyProgramStatus {
+  state: "idle" | "working" | "done" | "blocked" | "error" | "clear";
+  kind: "permission" | "question" | "auth" | null;
+  /** Negative when the report carries none. */
+  progress: number;
+  id: string;
+  app: string;
+  title: string;
+  message: string;
 }
 
 const CHUNK_BYTES = 64 * 1024;
@@ -106,6 +121,18 @@ function listCallbacks(module: WebAssembly.Module): CallbackName[] {
     );
   }
   return known;
+}
+
+function decodeEnum<Name extends string>(
+  values: Readonly<Record<Name, number>>,
+  value: number,
+): Lowercase<Name> {
+  for (const [name, candidate] of Object.entries(values) as [Name, number][]) {
+    if (candidate === value) {
+      return name.toLowerCase() as Lowercase<Name>;
+    }
+  }
+  throw new Error(`libghostty-vt reported unknown enum value ${value}`);
 }
 
 function readCString(bytes: Uint8Array, pointer: number): string {
@@ -226,6 +253,9 @@ export class GhosttyRuntime {
         case "reset":
           handlers.reset();
           return 0;
+        case "program_status":
+          handlers.programStatus(this.decodeProgramStatus(a));
+          return 0;
         default:
           return 0;
       }
@@ -253,6 +283,26 @@ export class GhosttyRuntime {
         view.getUint32(sequence + layout.oscContentLen, true),
       ),
     );
+  }
+
+  private decodeProgramStatus(status: number): GhosttyProgramStatus {
+    const layout = this.abi.layout.programStatus;
+    const view = this.view;
+    const readField = (offset: number) =>
+      this.readString(
+        view.getUint32(status + offset + layout.stringPtr, true),
+        view.getUint32(status + offset + layout.stringLen, true),
+      );
+    const kind = decodeEnum(this.abi.programStatusKind, view.getInt32(status + layout.kind, true));
+    return {
+      state: decodeEnum(this.abi.programStatusState, view.getInt32(status + layout.state, true)),
+      kind: kind === "none" ? null : kind,
+      progress: view.getInt8(status + layout.progress),
+      id: readField(layout.id),
+      app: readField(layout.app),
+      title: readField(layout.title),
+      message: readField(layout.message),
+    };
   }
 
   private encodeDeviceAttributes(out: number, reply: DeviceAttributesReply): void {
