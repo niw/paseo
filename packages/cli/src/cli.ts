@@ -233,6 +233,12 @@ const COMMAND_MANIFEST: readonly CommandManifestEntry[] = [
     load: async () => (await import("./commands/hub/index.js")).createHubCommand(),
   },
   {
+    name: "mcp",
+    args: [],
+    description: "Run an MCP gateway that drives agents on several daemons",
+    load: async () => (await import("./commands/mcp/index.js")).createMcpCommand(),
+  },
+  {
     name: "terminal",
     args: [],
     description: "Manage workspace terminals",
