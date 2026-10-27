@@ -488,6 +488,25 @@ paseo host rm hst_123
 
 :::
 
+:::entry[`paseo mcp <host|serve|daemon>` — 运行 MCP 网关 {#paseo-mcp}]
+运行 [MCP 网关](/docs/mcp#mcp-gateway)，一个可以驱动多个 daemon 上 Agent 的独立 MCP 服务器。它在 `<home>/mcp-gateway.json` 中维护自己的主机列表，与任何 daemon 的已连接主机分开。`--host` 不适用。用 `--config <path>` 选择其他文件。
+
+| 子命令                                                 | 参数与行为                                                                                                                                           |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `paseo mcp host ls`                                    | 列出网关保存的主机。                                                                                                                                 |
+| `paseo mcp host add <connection>`                      | 连接一次以固定该 daemon 的 server ID，然后保存连接。`--label <name>`。                                                                               |
+| `paseo mcp host rm <server-id>`                        | 移除网关主机。                                                                                                                                       |
+| `paseo mcp serve`                                      | 通过 stdio 为启动它的 MCP 客户端提供服务，可以在所有主机上使用全部工具。`--tools <names>` 只提供列出的工具。`--mode exec` 通过一个工具提供全部工具。 |
+| `paseo mcp daemon <start\|run\|status\|stop\|restart>` | 在 Cloudflare Access 后面运行 HTTP 网关。`start` 在后台运行，`run` 在前台运行。`stop` 和 `restart` 接受 `--force`。                                  |
+
+```bash
+paseo mcp host add 'https://app.paseo.sh/#offer=...' --label laptop
+paseo mcp serve --tools list_agents,create_agent
+paseo mcp daemon start
+```
+
+:::
+
 :::entry[`paseo access <status|enable|disable|require-relay-invites|invite|ls|revoke>` — 管理访问控制 {#paseo-access}]
 开启或关闭访问控制，并管理账号、已登录设备和一次性邀请。既支持连接运行中的 daemon，也支持在本地 daemon 停止时直接操作 `paseo.db`。
 

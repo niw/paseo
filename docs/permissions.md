@@ -33,3 +33,10 @@ A redeemed invite and a cancelled one both report `invite_used`.
 - The app keeps one keypair per host, so hosts cannot correlate a device.
 - A refused connection never deletes a keypair. The relay can refuse one that a direct connection is using.
 - Never fall back to the old shared `@paseo:device-keypair-v1`. It would sign a removed and re-added host back in.
+
+## MCP gateway callers
+
+- The MCP gateway (`packages/server/src/server/mcp-gateway/`) is a separate process. Each daemon sees one principal: the one the gateway's saved connection authenticates as. The gateway cannot forward a caller's identity, so it enforces caller permissions itself before any RPC leaves it.
+- Cloudflare Access owns sign-in and revocation. The gateway verifies the Access JWT and maps its `email` or `common_name` claim to a principal in its own config, not a credential store.
+- `mcp-gateway/tool-policy.ts` classifies every gateway tool against the RPC permissions, so a new tool fails typecheck until it is classified. A principal's `hosts` list hides other daemons: an unlisted server ID reads as unknown.
+- The gateway uses its own client ID. A daemon resumes a session when the same principal reconnects with the same client ID, so sharing the CLI's ID would let the two take over each other's sessions.

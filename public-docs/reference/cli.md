@@ -488,6 +488,25 @@ paseo host rm hst_123
 
 :::
 
+:::entry[`paseo mcp <host|serve|daemon>` — Run the MCP gateway {#paseo-mcp}]
+Runs the [MCP gateway](/docs/mcp#mcp-gateway), a separate MCP server that drives agents on several daemons. It keeps its own host list in `<home>/mcp-gateway.json`, separate from any daemon's connected hosts. `--host` does not apply. `--config <path>` selects another file.
+
+| Subcommand                                             | Flags and behavior                                                                                                                                                           |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `paseo mcp host ls`                                    | List the gateway's saved hosts.                                                                                                                                              |
+| `paseo mcp host add <connection>`                      | Connect once to pin the daemon's server ID, then save the connection. `--label <name>`.                                                                                      |
+| `paseo mcp host rm <server-id>`                        | Remove a gateway host.                                                                                                                                                       |
+| `paseo mcp serve`                                      | Serve the MCP client that launched it over stdio, with every tool on every host. `--tools <names>` serves only the listed tools. `--mode exec` serves them through one tool. |
+| `paseo mcp daemon <start\|run\|status\|stop\|restart>` | Run the HTTP gateway behind Cloudflare Access. `start` runs it in the background and `run` in the foreground. `stop` and `restart` take `--force`.                           |
+
+```bash
+paseo mcp host add 'https://app.paseo.sh/#offer=...' --label laptop
+paseo mcp serve --tools list_agents,create_agent
+paseo mcp daemon start
+```
+
+:::
+
 :::entry[`paseo access <status|enable|disable|require-relay-invites|invite|ls|revoke>` — Manage access control {#paseo-access}]
 Turns access control on or off and manages accounts, signed-in devices, and single-use invites. Works against a running daemon or directly against `paseo.db` when the local daemon is stopped.
 
