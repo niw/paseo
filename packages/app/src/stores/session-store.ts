@@ -410,6 +410,7 @@ export interface DaemonServerInfo {
   hostname: string | null;
   version: string | null;
   machineKind?: string | null;
+  commit?: string;
   desktopManaged?: boolean;
   passwordConfigured?: boolean;
   passwordManagedByEnv?: boolean;
@@ -425,6 +426,7 @@ export function toDaemonServerInfo(serverInfo: ServerInfoStatusPayload): DaemonS
     hostname: serverInfo.hostname ?? null,
     version: serverInfo.version ?? null,
     ...(serverInfo.machineKind !== undefined ? { machineKind: serverInfo.machineKind } : {}),
+    ...(serverInfo.commit ? { commit: serverInfo.commit } : {}),
     ...(serverInfo.desktopManaged !== undefined
       ? { desktopManaged: serverInfo.desktopManaged }
       : {}),
@@ -1043,6 +1045,7 @@ function isSessionServerInfoUnchanged(input: {
   nextHostname: string | null;
   nextVersion: string | null;
   nextMachineKind: string | null;
+  nextCommit: string | undefined;
   nextDesktopManaged: boolean | undefined;
   nextPasswordConfigured: boolean | undefined;
   nextPasswordManagedByEnv: boolean | undefined;
@@ -1064,6 +1067,7 @@ function isSessionServerInfoUnchanged(input: {
     prevHostname === input.nextHostname &&
     prevVersion === input.nextVersion &&
     prevMachineKind === input.nextMachineKind &&
+    currentServerInfo.commit === input.nextCommit &&
     currentServerInfo.desktopManaged === input.nextDesktopManaged &&
     areServerInfoAuthFieldsEqual(currentServerInfo, input) &&
     areServerCapabilitiesEqual(currentServerInfo.capabilities, input.nextCapabilities) &&
@@ -1204,6 +1208,7 @@ export const useSessionStore = create<SessionStore>()(
           const nextHostname = info.hostname?.trim() || null;
           const nextVersion = info.version?.trim() || null;
           const nextMachineKind = info.machineKind?.trim() || null;
+          const nextCommit = info.commit;
           const nextDesktopManaged = info.desktopManaged;
           const nextPasswordConfigured = info.passwordConfigured;
           const nextPasswordManagedByEnv = info.passwordManagedByEnv;
@@ -1218,6 +1223,7 @@ export const useSessionStore = create<SessionStore>()(
               nextHostname,
               nextVersion,
               nextMachineKind,
+              nextCommit,
               nextDesktopManaged,
               nextPasswordConfigured,
               nextPasswordManagedByEnv,
@@ -1242,6 +1248,7 @@ export const useSessionStore = create<SessionStore>()(
                   hostname: nextHostname,
                   version: nextVersion,
                   ...(nextMachineKind !== null ? { machineKind: nextMachineKind } : {}),
+                  ...(nextCommit ? { commit: nextCommit } : {}),
                   ...(nextDesktopManaged !== undefined
                     ? { desktopManaged: nextDesktopManaged }
                     : {}),
