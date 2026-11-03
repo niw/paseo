@@ -16,6 +16,7 @@ import {
   SIDEBAR_DISPLAY_MENU_TRIGGER_SIZE,
   SidebarDisplayPreferencesMenu,
 } from "@/components/sidebar/display-preferences/menu";
+import { ProjectHoverCard } from "@/components/project-hover-card";
 import { ProjectLeadingVisual } from "@/components/sidebar/project-leading-visual";
 import {
   SidebarGroupChevron,
@@ -283,6 +284,10 @@ function GroupHeaderWithMenu({
   const localDaemonServerId = useLocalDaemonServerId();
   const projectPath = resolveProjectLocalPath(menu, localDaemonServerId);
   const settingsTarget = menu.hosts[0] ?? null;
+  const projectDirectories = useMemo(
+    () => menu.hosts.map((host) => host.iconWorkingDir.trim()),
+    [menu.hosts],
+  );
   const { isRemoving, removeProject } = useRemoveProject({
     displayName: menu.projectName,
     hosts: menu.hosts,
@@ -342,35 +347,42 @@ function GroupHeaderWithMenu({
 
   return (
     <ContextMenu open={contextMenuOpen} onOpenChange={handleContextMenuOpenChange}>
-      <View
-        {...dragAttributes}
-        {...dragHandleProps?.listeners}
-        ref={dragHandleProps?.setActivatorNodeRef as unknown as Ref<View>}
-        onPointerEnter={handlePointerEnter}
-        onPointerLeave={handlePointerLeave}
+      <ProjectHoverCard
+        projectName={menu.projectName}
+        directories={projectDirectories}
+        projectKey={menu.viewKey}
+        disabled={isDragging || contextMenuOpen}
       >
-        <ContextMenuTrigger
-          enabledOnMobile={false}
-          accessibilityRole="button"
-          aria-expanded={!header.collapsed}
-          style={rowStyle}
-          highlightStyle={sidebarGroupStyles.headerPressed}
-          onHighlightChange={setIsHighlighted}
-          onPressIn={interaction.handlePressIn}
-          onTouchMove={interaction.handleTouchMove}
-          onPressOut={interaction.handlePressOut}
-          onPress={handlePress}
-          testID={header.testID}
+        <View
+          {...dragAttributes}
+          {...dragHandleProps?.listeners}
+          ref={dragHandleProps?.setActivatorNodeRef as unknown as Ref<View>}
+          onPointerEnter={handlePointerEnter}
+          onPointerLeave={handlePointerLeave}
         >
-          <GroupHeaderBody
-            header={header}
-            isHovered={isHovered}
-            backdrop={backdrop}
-            isArchiving={isRemoving}
-            onBeforeCreateNavigate={onBeforeCreateNavigate}
-          />
-        </ContextMenuTrigger>
-      </View>
+          <ContextMenuTrigger
+            enabledOnMobile={false}
+            accessibilityRole="button"
+            aria-expanded={!header.collapsed}
+            style={rowStyle}
+            highlightStyle={sidebarGroupStyles.headerPressed}
+            onHighlightChange={setIsHighlighted}
+            onPressIn={interaction.handlePressIn}
+            onTouchMove={interaction.handleTouchMove}
+            onPressOut={interaction.handlePressOut}
+            onPress={handlePress}
+            testID={header.testID}
+          >
+            <GroupHeaderBody
+              header={header}
+              isHovered={isHovered}
+              backdrop={backdrop}
+              isArchiving={isRemoving}
+              onBeforeCreateNavigate={onBeforeCreateNavigate}
+            />
+          </ContextMenuTrigger>
+        </View>
+      </ProjectHoverCard>
       <ContextMenuContent
         align="start"
         width={220}
