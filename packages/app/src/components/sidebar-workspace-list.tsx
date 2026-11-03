@@ -25,6 +25,7 @@ import {
   useEffect,
   useRef,
   useSyncExternalStore,
+  type ComponentProps,
   type ReactNode,
   type MutableRefObject,
   type Ref,
@@ -46,6 +47,7 @@ import type { SidebarSurfaceBackdrop } from "@/styles/surface-backdrop";
 import { getSidebarRowBackdrop } from "@/components/sidebar/sidebar-row-backdrop";
 import { type GestureType } from "react-native-gesture-handler";
 import { useSidebarWorkspaceRename } from "@/workspace-rename";
+import { ProjectHoverCard } from "@/components/project-hover-card";
 import { useWorkspaceClipboardActions } from "@/hooks/use-workspace-clipboard-actions";
 import ExternalLink from "lucide-react-native/icons/external-link";
 import Settings from "lucide-react-native/icons/settings";
@@ -767,6 +769,32 @@ function NewWorkspaceGhostRow({
   );
 }
 
+function ProjectHeaderRowLeading({
+  displayName,
+  inlineChevron,
+  ...leadingVisualProps
+}: ComponentProps<typeof ProjectLeadingVisual> & {
+  inlineChevron: "expand" | "collapse" | null;
+}) {
+  return (
+    <View style={styles.projectRowLeft}>
+      <ProjectLeadingVisual displayName={displayName} {...leadingVisualProps} />
+
+      <View style={styles.projectTitleGroup}>
+        <Text style={sidebarGroupStyles.name} numberOfLines={1}>
+          {displayName}
+        </Text>
+        {inlineChevron !== null ? (
+          <SidebarInlineChevron
+            collapsed={inlineChevron === "expand"}
+            testID={`sidebar-project-chevron-${leadingVisualProps.projectViewKey}`}
+          />
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
 function ProjectHeaderRow({
   project,
   displayName,
@@ -859,28 +887,15 @@ function ProjectHeaderRow({
   const expanded = chevron === null ? undefined : chevron === "collapse";
   const rowChildren = (
     <>
-      <View style={styles.projectRowLeft}>
-        <ProjectLeadingVisual
-          displayName={displayName}
-          iconDataUri={iconDataUri}
-          statusBucket={statusBucket}
-          projectViewKey={project.viewKey}
-          backdrop={getSidebarRowBackdrop({ isDragging, isHighlighted, selected, isHovered })}
-          isArchiving={isArchiving}
-        />
-
-        <View style={styles.projectTitleGroup}>
-          <Text style={sidebarGroupStyles.name} numberOfLines={1}>
-            {displayName}
-          </Text>
-          {isTouchSizing && chevron !== null ? (
-            <SidebarInlineChevron
-              collapsed={chevron === "expand"}
-              testID={`sidebar-project-chevron-${project.viewKey}`}
-            />
-          ) : null}
-        </View>
-      </View>
+      <ProjectHeaderRowLeading
+        displayName={displayName}
+        iconDataUri={iconDataUri}
+        statusBucket={statusBucket}
+        projectViewKey={project.viewKey}
+        backdrop={getSidebarRowBackdrop({ isDragging, isHighlighted, selected, isHovered })}
+        isArchiving={isArchiving}
+        inlineChevron={isTouchSizing ? chevron : null}
+      />
       <ProjectRowTrailingActions
         projectViewKey={project.viewKey}
         displayName={displayName}
@@ -898,58 +913,69 @@ function ProjectHeaderRow({
     </>
   );
 
+  const hoverCardProps = {
+    projectName: displayName,
+    directories: project.hosts.map((host) => host.iconWorkingDir.trim()),
+    projectKey: project.viewKey,
+    disabled: isDragging || contextMenuOpen,
+  };
+
   if (!onRemoveProject) {
     return (
-      <View
-        {...dragAttributes}
-        {...dragHandleProps?.listeners}
-        ref={dragHandleProps?.setActivatorNodeRef as unknown as Ref<View>}
-        onPointerEnter={handlePointerEnter}
-        onPointerLeave={handlePointerLeave}
-      >
-        <PressHighlight
-          accessibilityRole="button"
-          aria-expanded={expanded}
-          style={projectRowStyle}
-          highlightStyle={sidebarGroupStyles.headerPressed}
-          onHighlightChange={setIsHighlighted}
-          onPressIn={interaction.handlePressIn}
-          onTouchMove={interaction.handleTouchMove}
-          onPressOut={interaction.handlePressOut}
-          onPress={handlePress}
-          testID={`sidebar-project-row-${project.viewKey}`}
+      <ProjectHoverCard {...hoverCardProps}>
+        <View
+          {...dragAttributes}
+          {...dragHandleProps?.listeners}
+          ref={dragHandleProps?.setActivatorNodeRef as unknown as Ref<View>}
+          onPointerEnter={handlePointerEnter}
+          onPointerLeave={handlePointerLeave}
         >
-          {rowChildren}
-        </PressHighlight>
-      </View>
+          <PressHighlight
+            accessibilityRole="button"
+            aria-expanded={expanded}
+            style={projectRowStyle}
+            highlightStyle={sidebarGroupStyles.headerPressed}
+            onHighlightChange={setIsHighlighted}
+            onPressIn={interaction.handlePressIn}
+            onTouchMove={interaction.handleTouchMove}
+            onPressOut={interaction.handlePressOut}
+            onPress={handlePress}
+            testID={`sidebar-project-row-${project.viewKey}`}
+          >
+            {rowChildren}
+          </PressHighlight>
+        </View>
+      </ProjectHoverCard>
     );
   }
 
   return (
     <ContextMenu open={contextMenuOpen} onOpenChange={handleContextMenuOpenChange}>
-      <View
-        {...dragAttributes}
-        {...dragHandleProps?.listeners}
-        ref={dragHandleProps?.setActivatorNodeRef as unknown as Ref<View>}
-        onPointerEnter={handlePointerEnter}
-        onPointerLeave={handlePointerLeave}
-      >
-        <ContextMenuTrigger
-          enabledOnMobile={false}
-          accessibilityRole="button"
-          aria-expanded={expanded}
-          style={projectRowStyle}
-          highlightStyle={sidebarGroupStyles.headerPressed}
-          onHighlightChange={setIsHighlighted}
-          onPressIn={interaction.handlePressIn}
-          onTouchMove={interaction.handleTouchMove}
-          onPressOut={interaction.handlePressOut}
-          onPress={handlePress}
-          testID={`sidebar-project-row-${project.viewKey}`}
+      <ProjectHoverCard {...hoverCardProps}>
+        <View
+          {...dragAttributes}
+          {...dragHandleProps?.listeners}
+          ref={dragHandleProps?.setActivatorNodeRef as unknown as Ref<View>}
+          onPointerEnter={handlePointerEnter}
+          onPointerLeave={handlePointerLeave}
         >
-          {rowChildren}
-        </ContextMenuTrigger>
-      </View>
+          <ContextMenuTrigger
+            enabledOnMobile={false}
+            accessibilityRole="button"
+            aria-expanded={expanded}
+            style={projectRowStyle}
+            highlightStyle={sidebarGroupStyles.headerPressed}
+            onHighlightChange={setIsHighlighted}
+            onPressIn={interaction.handlePressIn}
+            onTouchMove={interaction.handleTouchMove}
+            onPressOut={interaction.handlePressOut}
+            onPress={handlePress}
+            testID={`sidebar-project-row-${project.viewKey}`}
+          >
+            {rowChildren}
+          </ContextMenuTrigger>
+        </View>
+      </ProjectHoverCard>
       <ContextMenuContent
         align="start"
         width={220}
