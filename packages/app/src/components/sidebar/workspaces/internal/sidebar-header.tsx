@@ -15,6 +15,7 @@ import {
   SIDEBAR_DISPLAY_MENU_TRIGGER_SIZE,
   SidebarDisplayPreferencesMenu,
 } from "@/components/sidebar/display-preferences/menu";
+import { ProjectHoverCard } from "@/components/project-hover-card";
 import { ProjectLeadingVisual } from "@/components/sidebar/project-leading-visual";
 import {
   SidebarGroupChevron,
@@ -281,6 +282,10 @@ function GroupHeaderWithMenu({
   const localDaemonServerId = useLocalDaemonServerId();
   const projectPath = resolveProjectLocalPath(menu, localDaemonServerId);
   const settingsTarget = menu.hosts[0] ?? null;
+  const projectDirectories = useMemo(
+    () => menu.hosts.map((host) => host.iconWorkingDir.trim()),
+    [menu.hosts],
+  );
   const { isRemoving, removeProject } = useRemoveProject({
     displayName: menu.projectName,
     hosts: menu.hosts,
@@ -365,7 +370,14 @@ function GroupHeaderWithMenu({
       open={contextMenuOpen}
       onOpenChange={handleContextMenuOpenChange}
     >
-      {draggable ? <DragHandle variant="container">{headerTrigger}</DragHandle> : headerTrigger}
+      <ProjectHoverCard
+        projectName={menu.projectName}
+        directories={projectDirectories}
+        projectKey={menu.viewKey}
+        disabled={isDragging || contextMenuOpen}
+      >
+        {draggable ? <DragHandle variant="container">{headerTrigger}</DragHandle> : headerTrigger}
+      </ProjectHoverCard>
       <ContextMenuContent
         align="start"
         width={220}

@@ -43,7 +43,8 @@ export function SettingsBackLink({
  * optional control after the name, icon buttons at the trailing edge and a status line below. On wide
  * layouts it is the page's title and names the parent page first, which goes back to it; beside the
  * parent's list it drops the name and closes from the trailing edge instead. On compact layouts the
- * back header already names the parent.
+ * back header already names the parent. A selectable line under the name can tell same-named things
+ * apart.
  */
 export function SettingsDetailHeader({
   parent,
@@ -53,6 +54,8 @@ export function SettingsDetailHeader({
   actions,
   status,
   titleTestID,
+  subtitle,
+  subtitleTestID,
 }: {
   parent: PageTitleParent;
   icon?: ReactNode;
@@ -63,6 +66,8 @@ export function SettingsDetailHeader({
   actions?: ReactNode;
   status?: ReactNode;
   titleTestID?: string;
+  subtitle?: string;
+  subtitleTestID?: string;
 }) {
   const isCompact = useIsCompactFormFactor();
   const isBesideList = useIsBesideSettingsList();
@@ -94,7 +99,9 @@ export function SettingsDetailHeader({
         adornment={trailing}
         actions={wideActions}
         status={status}
+        description={subtitle}
         titleTestID={titleTestID}
+        descriptionTestID={subtitleTestID}
       />
     );
   if (title === undefined) return null;
@@ -114,6 +121,11 @@ export function SettingsDetailHeader({
           </View>
         ) : null}
       </View>
+      {subtitle ? (
+        <Text style={styles.subtitle} selectable testID={subtitleTestID}>
+          {subtitle}
+        </Text>
+      ) : null}
       {status ? <View style={icon ? styles.statusAfterIcon : undefined}>{status}</View> : null}
     </View>
   );
@@ -156,5 +168,9 @@ const styles = StyleSheet.create((theme) => ({
     fontSize: theme.fontSize.base,
     fontWeight: theme.fontWeight.medium,
     flexShrink: 1,
+  },
+  subtitle: {
+    color: theme.colors.foregroundMuted,
+    fontSize: theme.fontSize.sm,
   },
 }));

@@ -249,6 +249,7 @@ export function PageTitle({
       {description ? (
         <Text
           style={styles.description}
+          selectable
           numberOfLines={descriptionLines}
           testID={descriptionTestID}
         >
