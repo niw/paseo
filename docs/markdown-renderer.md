@@ -24,6 +24,7 @@ All Markdown surfaces use one engine, `MarkdownRenderer`. Callers supply Markdow
 - Metro, Vitest and TypeScript load `lib/`, not `src/`. A JavaScript change edits both.
 - Codegen output (`android/generated`, `ios/generated`) is checked in. Regenerate both after a spec change.
 - The web WASM parser is checked in, under `src/web/wasm` and `lib/module/web/wasm`. After a parser change, rebuild it with `cpp/wasm/build.sh`, `OUT_DIR` set to `src/web/wasm`, in `emscripten/emsdk:4.0.10`, with `-s GROWABLE_ARRAYBUFFERS=0` removed. Then regenerate the `lib/module` copy.
+- MD4C's emphasis and strikethrough follow [markdown-cjk-friendly](https://github.com/tats-u/markdown-cjk-friendly/blob/main/specification.md), and strikethrough uses GFM flanking. The CJK table in `md4c.c` mirrors `micromark-extension-cjk-friendly-util`. Regenerate it from `get-east-asian-width` when that package changes.
 - Do not add `packages/core` or a root `vendor/`. Upstream build scripts detect them and assume upstream's monorepo.
 - CI does not build native code or run the fork's Robolectric suites. Run `npm run test:android --workspace=@getpaseo/app` for Android changes.
 - Some changes are backports ([#924](https://github.com/software-mansion/enriched-markdown/pull/924), [#1012](https://github.com/software-mansion/enriched-markdown/pull/1012), [#1015](https://github.com/software-mansion/enriched-markdown/pull/1015), [#1023](https://github.com/software-mansion/enriched-markdown/pull/1023)). An upstream sync that includes one takes upstream's code.
