@@ -10,12 +10,13 @@ import { decodeString } from "micromark-util-decode-string";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import type { Link, Nodes, Paragraph, PhrasingContent, Root } from "mdast";
 
-// CJK, fullwidth and typographic punctuation (、。，：（）【】「」“”…) ends bare URLs and prose
-// paths; CJK letters do not.
+// Latin-1, general and fullwidth punctuation blocks, and the CJK brackets and punctuation
+// (、。，：（）【】「」“”…) end bare URLs and prose paths. Prose like 「README.md」 or
+// （https://example.com） puts them next to a path or URL without a space. CJK letters, like 々
+// and 〆, do not.
 const PUNCTUATION_BOUNDARY_RANGES: readonly (readonly [number, number])[] = [
-  [0x2018, 0x2019],
-  [0x201c, 0x201d],
-  [0x2026, 0x2026],
+  [0x00a0, 0x00bf],
+  [0x2000, 0x206f],
   [0x3000, 0x3003],
   [0x3008, 0x3011],
   [0x3014, 0x301f],
