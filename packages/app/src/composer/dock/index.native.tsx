@@ -1,4 +1,6 @@
 import { ComposerDockBackground } from "./internal/background";
+import { StreamBottomOverlayProvider } from "@/agent-stream/bottom-overlay";
+import { EdgeFade } from "@/components/ui/edge-fade";
 export { ComposerDockBackground } from "./internal/background";
 export { ComposerFullscreenBody, ComposerFullscreenFooter } from "./internal/fullscreen";
 import { ScrollView } from "@/components/ui/scroll-view";
@@ -194,6 +196,7 @@ function useInlineSlotReservation(fullscreen: boolean) {
   );
   const spacerStyle = useMemo(() => ({ height }), [height]);
   return {
+    height,
     measureSlot,
     spacer: fullscreen ? <View style={spacerStyle} /> : null,
   };
@@ -208,13 +211,25 @@ interface ComposerDockProps {
    * surface stops translating. The screen that owns the chrome hides it.
    */
   fullscreen?: boolean;
+  /**
+   * The content runs to the bottom edge behind the composer, which floats over it with a fade.
+   * The content reads the composer's height from `useStreamBottomOverlayInset`, so only content
+   * that does, like the agent stream, should set this.
+   */
+  contentUnderComposer?: boolean;
 }
+
+/** How far the fade above the composer reaches, so content dissolves instead of clipping. */
+const COMPOSER_FADE_OVERHANG = 32;
+/** Share of the fade, from the bottom edge, that stays opaque behind the composer's controls. */
+const COMPOSER_FADE_SOLID_FRACTION = 0.35;
 
 /** The stationary viewport, translated surface, and bounded composer are one owner. */
 export function ComposerDock({
   children: [content, composer, overlay],
   centered = false,
   fullscreen = false,
+  contentUnderComposer = false,
 }: ComposerDockProps) {
   const insets = useSafeAreaInsets();
   const contentMaxWidth = resolveContentMaxWidth(useAppSettings().settings);
@@ -226,6 +241,10 @@ export function ComposerDock({
   // Preserve the existing centered form's visual balance on tablets.
   const bottomInset = centered ? HEADER_INNER_HEIGHT + 24 : 0;
   const conversationReservation = useInlineSlotReservation(fullscreen);
+  // The composer floats over content that reserves its height at its own bottom. Fullscreen
+  // keeps the inline height, so the content does not re-lay out under the fullscreen composer.
+  const floatsOverContent = contentUnderComposer && !centered;
+  const bottomOverlayInset = floatsOverContent ? conversationReservation.height : 0;
   const fullscreenSurface = [
     themedStyles.fullscreenComposer,
     {
@@ -309,13 +328,27 @@ export function ComposerDock({
             <ComposerDockBackground style={StyleSheet.absoluteFill} />
             {/* Content runs under the side insets; controls in it keep themselves inside. */}
             <View style={dockStyles.content} pointerEvents="box-none">
-              {content}
+              <StreamBottomOverlayProvider value={bottomOverlayInset}>
+                {content}
+              </StreamBottomOverlayProvider>
             </View>
           </View>
+          {/* Rides the keyboard with the conversation, so it stays behind the composer. */}
+          {floatsOverContent && !fullscreen && conversationReservation.height > 0 ? (
+            <EdgeFade
+              edge="bottom"
+              solidFraction={COMPOSER_FADE_SOLID_FRACTION}
+              backdrop="surface0"
+              style={[
+                dockStyles.composerFade,
+                { height: conversationReservation.height + COMPOSER_FADE_OVERHANG },
+              ]}
+            />
+          ) : null}
         </KeyboardTranslateView>
-        {conversationReservation.spacer}
+        {floatsOverContent ? null : conversationReservation.spacer}
         <KeyboardTranslateView
-          style={fullscreen ? StyleSheet.absoluteFill : dockStyles.composer}
+          style={resolveComposerSlotStyle(fullscreen, floatsOverContent)}
           enabled={!fullscreen}
           keyboardGap={placement.keyboardGap}
         >
@@ -347,6 +380,11 @@ export function ComposerDock({
   );
 }
 
+function resolveComposerSlotStyle(fullscreen: boolean, floatsOverContent: boolean) {
+  if (fullscreen) return StyleSheet.absoluteFill;
+  return floatsOverContent ? dockStyles.floatingComposer : dockStyles.composer;
+}
+
 // Plain React Native styles: these land on Reanimated views, which must not carry
 // theme-driven Unistyles (docs/unistyles.md). The content width arrives inline.
 const dockStyles = StyleSheet.create({
@@ -358,6 +396,8 @@ const dockStyles = StyleSheet.create({
   // inline cap that ComposerViewportContent keeps animating.
   fullscreenSurface: { flex: 1, minHeight: "100%" },
   fullscreenFill: { flex: 1, minHeight: 0, width: "100%" },
+  floatingComposer: { position: "absolute", left: 0, right: 0, bottom: 0 },
+  composerFade: { position: "absolute", left: 0, right: 0, bottom: 0 },
   centeredViewport: { flex: 1, alignItems: "center", justifyContent: "center" },
   centered: { flexShrink: 1, width: "100%" },
   // Reserve the composer's own capped height before the setup scroll view shrinks.
