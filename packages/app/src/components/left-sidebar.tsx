@@ -30,6 +30,7 @@ import { WindowSidebarMenuToggle } from "@/components/headers/sidebar-menu-toggl
 import { resolveDesktopSidebarWidth } from "@/components/desktop-sidebar-layout";
 import { useLeadingRegionLayout, useSetLeadingResizeActive } from "@/shell-layout/provider";
 import { ResizableDockFrame } from "@/shell-layout/resizable-dock-frame";
+import { PaddedSideInsetsView, useFullBleedStyle } from "@/components/padded-side-insets";
 import { useViewportSnapshot } from "@/shell-layout/viewport-context";
 import {
   SIDEBAR_RESIZE_ACTIVATION_OFFSET,
@@ -86,7 +87,12 @@ import {
 } from "@/sidebar-nav";
 import { useKeyboardShortcutsStore } from "@/stores/keyboard-shortcuts-store";
 import { usePanelStore } from "@/stores/panel-store";
-import { useHasWindowChromeObstruction, WindowChromeSafeArea } from "@/utils/desktop-window";
+import {
+  useHasWindowChromeObstruction,
+  useTopChromeInsets,
+  useWindowChromeCornerInsets,
+  WindowChromeSafeArea,
+} from "@/utils/desktop-window";
 import { useCloseAgentListGesture } from "@/mobile-panels/gestures";
 import { MobilePanelOverlay } from "@/mobile-panels/presentation";
 import {
@@ -243,6 +249,8 @@ export const LeftSidebar = memo(function LeftSidebar({ active }: { active: boole
     return () => subscription.remove();
   }, [closeSidebar, isCompactSidebarOpen]);
   const hasDivision = isDocked && !leading.resizable;
+  // A docked sidebar is as wide as its stored width plus the left edge's inset.
+  const dockInset = isDocked ? leading.insets.left : 0;
   const viewportWidth = Math.max(
     0,
     viewport.width - viewport.safeArea.left - viewport.safeArea.right,
@@ -283,11 +291,11 @@ export const LeftSidebar = memo(function LeftSidebar({ active }: { active: boole
   const commitResize = useCallback(
     ({ nextWidth, success }: { nextWidth: number; success: boolean }) => {
       if (success && nextWidth !== leading.width) {
-        setSidebarWidth(nextWidth);
+        setSidebarWidth(nextWidth - dockInset);
       }
       setResizeSession(null);
     },
-    [leading.width, setSidebarWidth],
+    [dockInset, leading.width, setSidebarWidth],
   );
 
   const finalizeResize = useCallback(() => {
@@ -315,10 +323,11 @@ export const LeftSidebar = memo(function LeftSidebar({ active }: { active: boole
         })
         .onUpdate((event) => {
           const newWidth = startWidth.value + event.translationX;
-          dragWidth.value = resolveDesktopSidebarWidth({
-            requestedWidth: newWidth,
-            viewportWidth,
-          });
+          dragWidth.value =
+            resolveDesktopSidebarWidth({
+              requestedWidth: newWidth - dockInset,
+              viewportWidth,
+            }) + dockInset;
         })
         .onEnd((_event, success) => {
           scheduleOnRN(commitResize, { nextWidth: dragWidth.value, success });
@@ -328,6 +337,7 @@ export const LeftSidebar = memo(function LeftSidebar({ active }: { active: boole
         }),
     [
       commitResize,
+      dockInset,
       dragWidth,
       finalizeResize,
       leading.resizable,
@@ -341,26 +351,30 @@ export const LeftSidebar = memo(function LeftSidebar({ active }: { active: boole
 
   const { finePointer } = usePointerCapabilities();
 
+  // The desktop sidebar's first row lines up with a header row that shares the top inset.
+  const desktopTopChrome = useTopChromeInsets(HEADER_INNER_HEIGHT);
   // In compact mode, the list runs to the screen's bottom edge under the system navigation area;
-  // PhoneSidebarChrome's floating controls and top capsule clear the bottom and right insets.
+  // PhoneSidebarChrome's floating controls clear the bottom inset.
   const sidebarSurfaceStyle = useMemo(
     () => [
       styles.sidebarSurface(!isCompactLayout && !hasDivision),
       {
-        paddingTop: leading.insets.top,
+        paddingTop: isCompactLayout ? leading.insets.top : desktopTopChrome.paddingTop,
         paddingBottom: isCompactLayout ? 0 : leading.insets.bottom,
-        paddingLeft: isCompactLayout ? 0 : leading.insets.left,
-        paddingRight: isCompactLayout ? 0 : leading.insets.right,
       },
     ],
     [
+      desktopTopChrome.paddingTop,
       hasDivision,
       isCompactLayout,
       leading.insets.bottom,
-      leading.insets.left,
-      leading.insets.right,
       leading.insets.top,
     ],
+  );
+  // The sidebar keeps its rows clear of the side insets; its rules still reach its edges.
+  const sidebarPaddedInsets = useMemo(
+    () => ({ left: leading.insets.left, right: leading.insets.right }),
+    [leading.insets.left, leading.insets.right],
   );
 
   const phoneMoreActions = useMemo<PhoneMoreActions>(
@@ -461,7 +475,7 @@ export const LeftSidebar = memo(function LeftSidebar({ active }: { active: boole
             dragging={isDragging}
             dragWidth={dragWidth}
           >
-            <View style={sidebarSurfaceStyle}>
+            <PaddedSideInsetsView style={sidebarSurfaceStyle} insets={sidebarPaddedInsets}>
               <SidebarTopChrome
                 isCompact={isCompactLayout}
                 isDocked={isDocked}
@@ -487,7 +501,7 @@ export const LeftSidebar = memo(function LeftSidebar({ active }: { active: boole
                   testID="left-sidebar-resize-handle"
                 />
               ) : null}
-            </View>
+            </PaddedSideInsetsView>
           </ResizableDockFrame>
         </MobilePanelOverlay>
       </RetainedPanelActivity>
@@ -655,10 +669,12 @@ function DesktopSidebarTopChrome({
   }, [setCommandCenterOpen]);
   const handleNewWorkspace = useOpenNewWorkspace(closeSidebar);
   const showSidebarToggle = !hasTopLeftWindowControls && (isDocked || active);
+  // The chrome row is the sidebar's top row: its ends move in past the display's corners.
+  const cornerInsets = useWindowChromeCornerInsets();
 
   return (
     <View style={styles.sidebarDragArea}>
-      <TitlebarDragSurface style={styles.desktopChromeRow}>
+      <TitlebarDragSurface style={styles.desktopChromeRow(cornerInsets.left, cornerInsets.right)}>
         {showSidebarToggle ? (
           <WindowSidebarMenuToggle style={styles.topBarLeadingToggle} tooltipSide="bottom" />
         ) : null}
@@ -860,13 +876,19 @@ export function SidebarFooter({
   const settingsKeys = useShortcutKeys("paseo/settings.toggle");
   const { footerInlineActions: inline, footerOverflowActions: overflow } = useLeadingRegionLayout();
   const isInline = (action: SidebarFooterAction) => inline.includes(action);
+  // The footer's top rule reaches the sidebar's edges past a side inset.
+  const fullBleedStyle = useFullBleedStyle();
+  const footerContainerStyle = useMemo(
+    () => [styles.footerContainer, fullBleedStyle],
+    [fullBleedStyle],
+  );
 
   // One line of icons: Add project, Usage (unless the Usage item above opens it), Hosts,
   // Schedules, Archived, then Help and Settings at the end. Actions that don't fit move behind
   // a caret before Settings.
   return (
     <UsageSidebarRoot>
-      <View style={styles.footerContainer} testID="sidebar-footer">
+      <View style={footerContainerStyle} testID="sidebar-footer">
         <SidebarFooterRows onBeforeNavigate={onBeforeNavigate} />
         <View style={styles.sidebarFooter} testID="sidebar-footer-bottom-line">
           {isInline("add-project") ? (
@@ -1048,16 +1070,16 @@ const styles = StyleSheet.create((theme) => ({
   desktopListTopGap: {
     height: leadingLineGap(HEADER_INNER_HEIGHT, iconSizeFor("md")),
   },
-  desktopChromeRow: {
+  desktopChromeRow: (cornerInsetLeft: number, cornerInsetRight: number) => ({
     position: "relative",
     height: HEADER_INNER_HEIGHT,
     flexDirection: "row",
     alignItems: "center",
-    paddingLeft: theme.spacing[4],
-    paddingRight: LIST_INSET + SIDEBAR_CONTENT_END_INSET,
+    paddingLeft: theme.spacing[4] + cornerInsetLeft,
+    paddingRight: LIST_INSET + SIDEBAR_CONTENT_END_INSET + cornerInsetRight,
     borderBottomWidth: theme.borderWidth[1],
     borderBottomColor: "transparent",
-  },
+  }),
   topBarLeadingToggle: {
     marginLeft: iconButtonChromeHang("large"),
   },

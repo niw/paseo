@@ -12,6 +12,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { useTopChromeInsets } from "@/utils/desktop-window";
 import { createPortal } from "react-dom";
 import {
   Platform,
@@ -31,7 +32,6 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { SPACING, type Theme } from "@/styles/theme";
 import { CONTROL_HEIGHTS, mapLayout } from "@/components/ui/control-geometry";
@@ -295,7 +295,6 @@ export function ToastViewport({
   /** Sidebar placement: reports the distance from the region's bottom edge to the toast's top. */
   onBottomCoverageChange?: (coverage: number) => void;
 }) {
-  const insets = useSafeAreaInsets();
   const isMobile = useIsCompactFormFactor();
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dismissDeadlineRef = useRef<number | null>(null);
@@ -366,9 +365,11 @@ export function ToastViewport({
   const activeChrome = placement === "app-shell" ? appShellChrome : ZERO_APP_SHELL_CHROME;
   const headerHeight = isMobile ? HEADER_INNER_HEIGHT_MOBILE : HEADER_INNER_HEIGHT;
   const headerTopPadding = isMobile ? HEADER_TOP_PADDING_MOBILE : 0;
+  // Below the header, which may share the top inset beside an occluded corner.
+  const headerTopChrome = useTopChromeInsets(headerHeight + headerTopPadding);
   const topOffset =
     placement === "app-shell"
-      ? insets.top + headerTopPadding + headerHeight + activeChrome.topExtra
+      ? headerTopChrome.paddingTop + headerTopPadding + headerHeight + activeChrome.topExtra
       : panelClearance;
 
   const containerStyle = useMemo(

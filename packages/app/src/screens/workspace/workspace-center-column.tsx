@@ -4,6 +4,10 @@ import { StreamTopOverlayProvider } from "@/agent-stream/top-overlay";
 import { FloatingHeaderLayout } from "@/components/floating-header";
 import { WorkspaceTabMeasurementScope } from "@/screens/workspace/workspace-desktop-tabs-row";
 import { WindowChromeRegion, type WindowChromeCorners } from "@/utils/desktop-window";
+import {
+  HorizontalSafeAreaRegion,
+  type HorizontalSafeAreaEdges,
+} from "@/components/safe-area-edges";
 
 export interface WorkspaceCenterColumnProps {
   /** Top chrome corners owned by the center column (e.g. `"top-left"` when Explorer is docked). */
@@ -16,6 +20,10 @@ export interface WorkspaceCenterColumnProps {
   headerHeight?: number;
   /** Optional compact sheet stack mounted beside the content host without changing body ancestry. */
   sheets?: ReactNode;
+  /** The window edges whose side insets the column takes. */
+  safeAreaEdges: HorizontalSafeAreaEdges;
+  /** The top corners the body owns: none below a header, both when panes own their headers. */
+  bodyCorners: WindowChromeCorners;
   /** Persistent workspace body (chat timeline, composer, terminal, or split container). */
   children: ReactNode;
 }
@@ -32,25 +40,41 @@ export function WorkspaceCenterColumn({
   floating,
   headerHeight,
   sheets,
+  safeAreaEdges,
+  bodyCorners,
   children,
 }: WorkspaceCenterColumnProps) {
   return (
     <WorkspaceTabMeasurementScope>
       <WindowChromeRegion corners={corners}>
-        <View style={styles.centerColumn}>
+        <HorizontalSafeAreaRegion edges={safeAreaEdges} style={styles.centerColumn}>
           <FloatingHeaderLayout header={header} floating={floating} headerHeight={headerHeight}>
             {(topOverlayInset) => (
               <StreamTopOverlayProvider value={topOverlayInset}>
                 <View style={styles.centerContent}>
-                  <View style={styles.content}>{children}</View>
+                  <CenterColumnBody corners={bodyCorners}>{children}</CenterColumnBody>
                 </View>
               </StreamTopOverlayProvider>
             )}
           </FloatingHeaderLayout>
           {sheets ?? null}
-        </View>
+        </HorizontalSafeAreaRegion>
       </WindowChromeRegion>
     </WorkspaceTabMeasurementScope>
+  );
+}
+
+function CenterColumnBody({
+  corners,
+  children,
+}: {
+  corners: WindowChromeCorners;
+  children: ReactNode;
+}) {
+  return (
+    <WindowChromeRegion corners={corners}>
+      <View style={styles.content}>{children}</View>
+    </WindowChromeRegion>
   );
 }
 

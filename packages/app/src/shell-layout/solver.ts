@@ -52,7 +52,6 @@ function toWindowLayout(viewport: ViewportSnapshot): WindowLayout | null {
     viewport.divisions.length === 0 &&
     viewport.verticalBarEdge === "none" &&
     viewport.verticalBar === null &&
-    viewport.topBand === null &&
     viewport.occlusions.length === 0
   ) {
     return null;
@@ -89,7 +88,7 @@ function resolveTopObstructionWidths(viewport: ViewportSnapshot): {
   topRight: number;
 } {
   let topLeft = 0;
-  let topRight = viewport.topBand?.trailingObstruction?.width ?? 0;
+  let topRight = 0;
 
   for (const rect of viewport.occlusions) {
     if (rect.y > 1 || rect.width <= 0 || rect.height <= 0) continue;
@@ -177,49 +176,23 @@ function resolveEffectiveOverlay(input: {
   return "none";
 }
 
-function resolveLeadingInsets(input: {
-  placement: RegionPlacement;
-  canDockSidebars: boolean;
-  surfaceTopInset: number;
-  viewport: ViewportSnapshot;
-}): Readonly<EdgeInsets> {
-  if (input.placement === "hidden") return ZERO_SAFE_AREA_INSETS;
-  if (input.placement === "dock") {
-    return {
-      top: input.surfaceTopInset,
-      right: 0,
-      bottom: input.viewport.safeArea.bottom,
-      left: 0,
-    };
-  }
+/**
+ * The app row draws edge to edge, so each region takes the side insets of the window edges it
+ * touches: a docked sidebar its own edge, an overlay the whole window.
+ */
+function resolveRegionInsets(
+  placement: RegionPlacement,
+  dockedEdge: "left" | "right",
+  viewport: ViewportSnapshot,
+): Readonly<EdgeInsets> {
+  if (placement === "hidden") return ZERO_SAFE_AREA_INSETS;
+  const { safeArea } = viewport;
+  if (placement === "overlay") return safeArea;
   return {
-    top: input.viewport.safeArea.top,
-    right: input.canDockSidebars ? 0 : input.viewport.safeArea.right,
-    bottom: input.viewport.safeArea.bottom,
-    left: input.viewport.safeArea.left,
-  };
-}
-
-function resolveTrailingInsets(input: {
-  placement: RegionPlacement;
-  surfaceTopInset: number;
-  surfaceConsumesHorizontalInsets: boolean;
-  viewport: ViewportSnapshot;
-}): Readonly<EdgeInsets> {
-  if (input.placement === "hidden") return ZERO_SAFE_AREA_INSETS;
-  if (input.placement === "dock") {
-    return {
-      top: input.surfaceTopInset,
-      right: 0,
-      bottom: input.viewport.safeArea.bottom,
-      left: 0,
-    };
-  }
-  return {
-    top: input.viewport.safeArea.top,
-    right: input.surfaceConsumesHorizontalInsets ? 0 : input.viewport.safeArea.right,
-    bottom: input.viewport.safeArea.bottom,
-    left: input.surfaceConsumesHorizontalInsets ? 0 : input.viewport.safeArea.left,
+    top: safeArea.top,
+    right: dockedEdge === "right" ? safeArea.right : 0,
+    bottom: safeArea.bottom,
+    left: dockedEdge === "left" ? safeArea.left : 0,
   };
 }
 
@@ -232,7 +205,16 @@ function resolveChromeCorners(input: {
   hasTopLeftWindowControls: boolean;
 }): ShellChromeCornersLayout {
   const leadingOwnsTopLeft = input.leadingDocked && input.hasTopLeftWindowControls;
-  const leading: ShellChromeCorners = leadingOwnsTopLeft ? "top-left" : "none";
+  // A docked sidebar's top row sits in the window's top-left corner, so it clears the display's
+  // corner there. Without left window controls the content keeps the corner too, for the sidebar
+  // toggle in its header; it does not touch the left edge, so it clears no display corner there.
+  // A compact sidebar covers the whole window, so its top row sits in both corners.
+  let leading: ShellChromeCorners = "none";
+  if (input.leadingDocked) {
+    leading = "top-left";
+  } else if (!input.canDockSidebars) {
+    leading = "both";
+  }
   let contentShellCorners: ShellChromeCorners = "both";
   if (input.canDockSidebars && leadingOwnsTopLeft) {
     contentShellCorners = "top-right";
@@ -260,12 +242,14 @@ function resolveCenterChrome(input: {
   intent: ShellIntent;
   canDockSidebars: boolean;
   centerWidth: number;
-  centerTopInset: number;
+  centerInsets: Readonly<EdgeInsets>;
   actionsPlacement: ShellActionsPlacement;
   obstructions: { topLeft: number; topRight: number };
 }): CenterChromeGeometry {
+  // The column spans the side insets it takes, but its content stays inside them.
+  const contentWidth = input.centerWidth - input.centerInsets.left - input.centerInsets.right;
   const headerVariant =
-    !input.canDockSidebars || input.centerWidth < COMPACT_CONTENT_WIDTH ? "compact" : "full";
+    !input.canDockSidebars || contentWidth < COMPACT_CONTENT_WIDTH ? "compact" : "full";
   const showsTabRail = headerVariant === "full";
   const floatingHeader = !input.canDockSidebars && input.intent.floatingHeaderEligible;
 
@@ -275,12 +259,11 @@ function resolveCenterChrome(input: {
   });
   const wideHeaderInnerHeight = BAR_HEIGHT[wideSizing];
   const usesCompactTitlebarHeight =
-    input.viewport.topBand !== null ||
-    (input.canDockSidebars && input.intent.hasTopLeftWindowControls && !input.intent.focusMode);
+    input.canDockSidebars && input.intent.hasTopLeftWindowControls && !input.intent.focusMode;
 
-  let headerHeight = input.centerTopInset + wideHeaderInnerHeight;
+  let headerHeight = input.centerInsets.top + wideHeaderInnerHeight;
   if (headerVariant === "compact" && !usesCompactTitlebarHeight) {
-    headerHeight = input.centerTopInset + HEADER_TOP_PADDING_MOBILE + HEADER_INNER_HEIGHT_MOBILE;
+    headerHeight = input.centerInsets.top + HEADER_TOP_PADDING_MOBILE + HEADER_INNER_HEIGHT_MOBILE;
   }
 
   const centerTabRailObstruction =
@@ -354,29 +337,6 @@ function resolveLeadingDockState(input: {
   return { candidateLeadingWidth, leadingDocked };
 }
 
-function resolveSurfaceGeometry(input: {
-  viewport: ViewportSnapshot;
-  canDockSidebars: boolean;
-  actionsPlacement: ShellActionsPlacement;
-  consumesWideTopInset: boolean;
-}) {
-  const surfaceConsumesHorizontalInsets =
-    input.canDockSidebars || input.actionsPlacement === "vertical-bar";
-  const surfaceConsumesTopInset = input.consumesWideTopInset && input.canDockSidebars;
-  const horizontalInsetTotal = surfaceConsumesHorizontalInsets
-    ? input.viewport.safeArea.left + input.viewport.safeArea.right
-    : 0;
-  return {
-    surfaceConsumesHorizontalInsets,
-    usableWidth: Math.max(0, input.viewport.width - horizontalInsetTotal),
-    surfaceTopInset: surfaceConsumesTopInset ? 0 : input.viewport.safeArea.top,
-    regionHeight: Math.max(
-      0,
-      input.viewport.height - (surfaceConsumesTopInset ? input.viewport.safeArea.top : 0),
-    ),
-  };
-}
-
 function resolveLeadingFooter(input: {
   leadingWidth: number;
   leadingInsets: Readonly<EdgeInsets>;
@@ -419,22 +379,20 @@ export function solveShellLayout(viewport: ViewportSnapshot, intent: ShellIntent
   const canDockSidebars = !isCompactViewportWidth(viewport.width);
   const windowLayout = toWindowLayout(viewport);
   const actionsPlacement = resolveWorkspaceActionPlacement(windowLayout);
-  const { surfaceConsumesHorizontalInsets, usableWidth, surfaceTopInset, regionHeight } =
-    resolveSurfaceGeometry({
-      viewport,
-      canDockSidebars,
-      actionsPlacement,
-      consumesWideTopInset: Boolean(intent.consumesWideTopInset),
-    });
+  // The surface pads no inset: the regions span the window and each takes the insets of the
+  // edges it touches. Widths that size content still leave the side insets out.
+  const usableWidth = viewport.width - viewport.safeArea.left - viewport.safeArea.right;
+  const regionHeight = viewport.height;
 
-  // 1. Hardware book-fold division (vertical hinge spanning viewport height)
+  // 1. Hardware book-fold division (vertical hinge spanning viewport height), measured from the
+  // window's edges because the regions beside it span the insets.
   const division = canDockSidebars
     ? resolveDesktopDivisionLayout({
         geometry: windowLayout,
         windowWidth: viewport.width,
         windowHeight: viewport.height,
-        leftInset: viewport.safeArea.left,
-        rightInset: viewport.safeArea.right,
+        leftInset: 0,
+        rightInset: 0,
       })
     : null;
 
@@ -458,27 +416,32 @@ export function solveShellLayout(viewport: ViewportSnapshot, intent: ShellIntent
     focusMode: intent.focusMode,
     leadingDocked,
   });
-  const leadingWidth = canDockSidebars ? candidateLeadingWidth : viewport.width;
+  // A docked sidebar grows by its edge's inset so its rows keep their width.
+  const leadingWidth = canDockSidebars
+    ? candidateLeadingWidth + (leadingDocked && !division ? viewport.safeArea.left : 0)
+    : viewport.width;
 
   // WindowLayoutDivisionGap reserves the hinge gap (plus the sidebar slot when hidden),
   // so a live division always constrains workspaceRowWidth to division.contentWidth.
   const workspaceRowWidth = division
     ? division.contentWidth
-    : Math.max(0, usableWidth - (leadingDocked ? leadingWidth : 0));
+    : Math.max(0, viewport.width - (leadingDocked ? leadingWidth : 0));
 
   const trailingPlacement = resolveTrailingPlacement({
     chromeEnabled: intent.chromeEnabled,
     canDockSidebars,
     trailingDocked,
   });
-  const trailingWidth = resolveTrailingWidth({
-    placement: trailingPlacement,
-    canDockSidebars,
-    viewportWidth: viewport.width,
-    workspaceRowWidth,
-    requestedWidth: intent.trailingPreferredWidth,
-    minWidth: effectiveTrailingMinWidth,
-  });
+  // A docked explorer grows by its edge's inset so its content keeps its width.
+  const trailingWidth =
+    resolveTrailingWidth({
+      placement: trailingPlacement,
+      canDockSidebars,
+      viewportWidth: viewport.width,
+      workspaceRowWidth,
+      requestedWidth: intent.trailingPreferredWidth,
+      minWidth: effectiveTrailingMinWidth,
+    }) + (trailingPlacement === "dock" ? viewport.safeArea.right : 0);
   const centerWidth = Math.max(
     0,
     workspaceRowWidth - (trailingPlacement === "dock" ? trailingWidth : 0),
@@ -490,24 +453,14 @@ export function solveShellLayout(viewport: ViewportSnapshot, intent: ShellIntent
     leadingPlacement,
     trailingPlacement,
   });
-  const leadingInsets = resolveLeadingInsets({
-    placement: leadingPlacement,
-    canDockSidebars,
-    surfaceTopInset,
-    viewport,
-  });
+  const leadingInsets = resolveRegionInsets(leadingPlacement, "left", viewport);
   const centerInsets: Readonly<EdgeInsets> = {
-    top: surfaceTopInset,
-    right: surfaceConsumesHorizontalInsets ? 0 : viewport.safeArea.right,
+    top: viewport.safeArea.top,
+    right: trailingPlacement === "dock" ? 0 : viewport.safeArea.right,
     bottom: viewport.safeArea.bottom,
-    left: surfaceConsumesHorizontalInsets ? 0 : viewport.safeArea.left,
+    left: leadingPlacement === "dock" || division !== null ? 0 : viewport.safeArea.left,
   };
-  const trailingInsets = resolveTrailingInsets({
-    placement: trailingPlacement,
-    surfaceTopInset,
-    surfaceConsumesHorizontalInsets,
-    viewport,
-  });
+  const trailingInsets = resolveRegionInsets(trailingPlacement, "right", viewport);
   const chromeCorners = resolveChromeCorners({
     canDockSidebars,
     chromeEnabled: intent.chromeEnabled,
@@ -524,7 +477,7 @@ export function solveShellLayout(viewport: ViewportSnapshot, intent: ShellIntent
     intent,
     canDockSidebars,
     centerWidth,
-    centerTopInset: centerInsets.top,
+    centerInsets,
     actionsPlacement,
     obstructions,
   });

@@ -46,6 +46,7 @@ import { StyleSheet } from "react-native-unistyles";
 import invariant from "tiny-invariant";
 import { SidebarMenuToggle } from "@/components/headers/sidebar-menu-toggle";
 import { ScreenHeader } from "@/components/headers/screen-header";
+import type { HorizontalSafeAreaEdges } from "@/components/safe-area-edges";
 import { MenuHeader } from "@/components/headers/menu-header";
 import { resolveWorkspaceLayoutMode } from "@/shell-layout/layout-mode";
 import {
@@ -152,6 +153,7 @@ import {
 import { useDesktopBrowserNewTabRequests } from "@/desktop/browser/new-tab-requests";
 import type { WorkspaceTabDescriptor } from "@/screens/workspace/workspace-tabs-types";
 import { useWorkspaceExplorerControls } from "@/screens/workspace/workspace-explorer-toggle";
+import { TopChromeStack, type WindowChromeCorners } from "@/utils/desktop-window";
 import {
   resolveWorkspaceHeaderRenderState,
   type WorkspaceHeaderCheckoutState,
@@ -214,7 +216,12 @@ import {
 import { useModifiedPanelTabIds } from "@/panels/panel-instance-attributes";
 import { findAdjacentPane } from "@/utils/split-navigation";
 import { useRegisterAppShellToastChrome } from "@/components/toast-host";
-import { BAR_HEIGHT, supportsDesktopPaneSplits, useIsCompactFormFactor } from "@/constants/layout";
+import {
+  BAR_HEIGHT,
+  HEADER_INNER_HEIGHT,
+  supportsDesktopPaneSplits,
+  useIsCompactFormFactor,
+} from "@/constants/layout";
 import { getIsElectron, isNative, isWeb } from "@/constants/platform";
 import { buildHostRootRoute, buildSettingsHostRoute } from "@/utils/host-routes";
 import { useWorkspaceTerminals } from "@/screens/workspace/terminals/use-workspace-terminals";
@@ -942,6 +949,27 @@ const WorkspaceToastChromeSlot = memo(function WorkspaceToastChromeSlot({
  */
 function floatsHeaderOverContent(activeTab: WorkspaceTabDescriptor | null): boolean {
   return supportsStreamTopOverlay && (activeTab?.kind === "agent" || activeTab?.kind === "draft");
+}
+
+/**
+ * The window corners the column's body owns. Below the header it owns none; split panes declare
+ * their own. `WindowChromeRegion` narrows what it inherits, so "both" keeps the column's corners.
+ */
+function resolveDesktopBodyCorners(input: {
+  rendersSplitContent: boolean;
+  showsHeader: boolean;
+}): "none" | "both" {
+  return !input.rendersSplitContent && input.showsHeader ? "none" : "both";
+}
+
+/** The center column touches the window's right edge unless the explorer docks beside it. */
+function useCenterColumnSafeAreaEdges(input: {
+  isMobile: boolean;
+  isExplorerShowing: boolean;
+  isFocusModeEnabled: boolean;
+}): HorizontalSafeAreaEdges {
+  const isExplorerDocked = !input.isMobile && input.isExplorerShowing && !input.isFocusModeEnabled;
+  return useMemo(() => ({ left: true, right: !isExplorerDocked }), [isExplorerDocked]);
 }
 
 /** A fullscreen composer covers the compact header; the column lays out without it. */
@@ -2987,14 +3015,11 @@ function WorkspaceScreenContent({
           />
         ) : null}
         {workspaceDirectory ? (
-          <>
-            <WorkspaceActions
-              serverId={normalizedServerId}
-              workspaceId={normalizedWorkspaceId}
-              cwd={workspaceDirectory}
-            />
-            {workspaceActionsInBar ? null : explorerControls.headerAction}
-          </>
+          <WorkspaceActions
+            serverId={normalizedServerId}
+            workspaceId={normalizedWorkspaceId}
+            cwd={workspaceDirectory}
+          />
         ) : null}
       </View>
     ),
@@ -3008,10 +3033,23 @@ function WorkspaceScreenContent({
       scriptActions,
       handleViewScriptTerminal,
       handleOpenUrlInBrowserTab,
-      explorerControls.headerAction,
       workspaceActionsInBar,
       isMobile,
     ],
+  );
+  // The explorer toggle stays on the header's first row, beside the title, when the other
+  // actions move to a second row.
+  const headerExplorerAction = explorerControls.headerAction;
+  const headerTrailing = useMemo(
+    () =>
+      workspaceDirectory && !workspaceActionsInBar && headerExplorerAction ? (
+        <View
+          style={isMobile ? styles.headerExplorerToggleCompact : styles.headerExplorerToggleWide}
+        >
+          {headerExplorerAction}
+        </View>
+      ) : null,
+    [workspaceDirectory, headerExplorerAction, isMobile, workspaceActionsInBar],
   );
 
   const showScreenHeader = useMemo(
@@ -3071,6 +3109,7 @@ function WorkspaceScreenContent({
             </>
           }
           right={headerRight}
+          trailing={headerTrailing}
         />
       ) : null,
     [
@@ -3080,6 +3119,7 @@ function WorkspaceScreenContent({
       handleCopyWorkspacePath,
       handleOpenSetupTab,
       headerRight,
+      headerTrailing,
       isWorkspaceHeaderLoading,
       normalizedServerId,
       normalizedWorkspaceId,
@@ -3349,6 +3389,13 @@ function WorkspaceScreenContent({
     createNewTab: createFallbackTab,
   });
 
+  // Below the header the panes own no window corner. Split panes declare their own.
+  const bodyCorners: WindowChromeCorners = isMobile
+    ? "none"
+    : resolveDesktopBodyCorners({
+        rendersSplitContent: rendersDesktopSplitContent,
+        showsHeader: showScreenHeader,
+      });
   const centerColumnChromeState = resolveCenterColumnChromeState({
     isMobile,
     rendersDesktopSplitContent,
@@ -3361,40 +3408,44 @@ function WorkspaceScreenContent({
   const centerColumnHeader = useMemo(() => {
     if (centerColumnChromeState.headerMode === "none") return null;
     if (centerColumnChromeState.headerMode === "compact") return compactHeaderLayout.header;
+    // The header and the tab row are the column's top rows: beside a block that covers a top
+    // corner, like iPhone Duo's camera and status block, both share the top inset.
     return (
-      <AdaptiveWorkspaceChrome compactHeader={centerColumnCompactHeader}>
-        {fullWorkspaceActions}
-        {workspaceScreenHeader}
+      <TopChromeStack style={styles.topChrome} estimatedHeight={2 * HEADER_INNER_HEIGHT}>
+        <AdaptiveWorkspaceChrome compactHeader={centerColumnCompactHeader}>
+          {fullWorkspaceActions}
+          {workspaceScreenHeader}
 
-        {shouldRenderDesktopPaneFallback ? (
-          <NewTabLauncherProvider value={newTabLauncher}>
-            <WorkspaceDesktopTabsRow
-              paneId={focusedPaneIdOrUndefined}
-              ownsKeyboardShortcuts={false}
-              isFocused={isRouteFocused}
-              tabs={desktopTabRowItems}
-              normalizedServerId={normalizedServerId}
-              normalizedWorkspaceId={normalizedWorkspaceId}
-              setHoveredCloseTabKey={setHoveredCloseTabKey}
-              onNavigateTab={navigateToTabId}
-              onCloseTab={handleCloseTabById}
-              onCopyResumeCommand={handleCopyResumeCommand}
-              onCopyAgentId={handleCopyAgentId}
-              onCopyTerminalId={handleCopyTerminalId}
-              onReloadAgent={handleReloadAgent}
-              onRenameTab={handleRenameTab}
-              onCloseTabsToLeft={handleCloseTabsToLeft}
-              onCloseTabsToRight={handleCloseTabsToRight}
-              onCloseOtherTabs={handleCloseOtherTabs}
-              onCreateNewTab={handleCreateNewTab}
-              onReorderTabs={handleReorderTabsInFocusedPane}
-              focusModeEnabled={desktopFocusModeEnabled}
-              onExitFocusMode={toggleFocusMode}
-              availableWidth={centerChrome.tabRailWidth}
-            />
-          </NewTabLauncherProvider>
-        ) : null}
-      </AdaptiveWorkspaceChrome>
+          {shouldRenderDesktopPaneFallback ? (
+            <NewTabLauncherProvider value={newTabLauncher}>
+              <WorkspaceDesktopTabsRow
+                paneId={focusedPaneIdOrUndefined}
+                ownsKeyboardShortcuts={false}
+                isFocused={isRouteFocused}
+                tabs={desktopTabRowItems}
+                normalizedServerId={normalizedServerId}
+                normalizedWorkspaceId={normalizedWorkspaceId}
+                setHoveredCloseTabKey={setHoveredCloseTabKey}
+                onNavigateTab={navigateToTabId}
+                onCloseTab={handleCloseTabById}
+                onCopyResumeCommand={handleCopyResumeCommand}
+                onCopyAgentId={handleCopyAgentId}
+                onCopyTerminalId={handleCopyTerminalId}
+                onReloadAgent={handleReloadAgent}
+                onRenameTab={handleRenameTab}
+                onCloseTabsToLeft={handleCloseTabsToLeft}
+                onCloseTabsToRight={handleCloseTabsToRight}
+                onCloseOtherTabs={handleCloseOtherTabs}
+                onCreateNewTab={handleCreateNewTab}
+                onReorderTabs={handleReorderTabsInFocusedPane}
+                focusModeEnabled={desktopFocusModeEnabled}
+                onExitFocusMode={toggleFocusMode}
+                availableWidth={centerChrome.tabRailWidth}
+              />
+            </NewTabLauncherProvider>
+          ) : null}
+        </AdaptiveWorkspaceChrome>
+      </TopChromeStack>
     );
   }, [
     centerColumnChromeState.headerMode,
@@ -3430,6 +3481,11 @@ function WorkspaceScreenContent({
     [isMobile, handleCloseTabById],
   );
 
+  const centerColumnSafeAreaEdges = useCenterColumnSafeAreaEdges({
+    isMobile,
+    isExplorerShowing: isExplorerSidebarShowing,
+    isFocusModeEnabled: desktopFocusModeEnabled,
+  });
   // Compact sheets escape to the app overlay host, above both sidebars.
   const workspaceCenterColumn = (
     <WorkspaceCenterColumn
@@ -3438,6 +3494,8 @@ function WorkspaceScreenContent({
       floating={centerColumnChromeState.floating}
       headerHeight={centerChrome.headerHeight}
       sheets={compactSheets}
+      safeAreaEdges={centerColumnSafeAreaEdges}
+      bodyCorners={bodyCorners}
     >
       {workspaceBody}
     </WorkspaceCenterColumn>
@@ -3720,6 +3778,10 @@ const styles = StyleSheet.create((theme) => ({
     flex: 1,
     minHeight: 0,
   },
+  // The stack's top padding, above the header, paints the header's surface.
+  topChrome: {
+    backgroundColor: theme.colors.surface0,
+  },
   headerTitleContainer: {
     flex: 1,
     flexShrink: 1,
@@ -3769,6 +3831,13 @@ const styles = StyleSheet.create((theme) => ({
   },
   headerRightWide: {
     gap: theme.spacing[2],
+  },
+  // The header's actions keep their gap to the explorer toggle on either row.
+  headerExplorerToggleCompact: {
+    marginLeft: theme.spacing[1],
+  },
+  headerExplorerToggleWide: {
+    marginLeft: theme.spacing[2],
   },
   compactHeaderMenuCluster: {
     flexDirection: "row",

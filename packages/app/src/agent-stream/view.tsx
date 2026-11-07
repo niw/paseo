@@ -1,5 +1,8 @@
 import { ChatFind, ChatFindExpansion } from "@/agent-stream/chat-find";
 import { permissionRequestTitle } from "@/agent-stream/permission-title";
+import { useStreamBottomOverlayInset } from "./bottom-overlay";
+import { STREAM_LIST_HORIZONTAL_PADDING, useStreamControlsRowPadding } from "./column";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import React, {
   forwardRef,
@@ -145,9 +148,9 @@ function renderLiveAuxiliaryNode(input: {
     <>
       {input.turnFooter}
       {input.pendingPermissions ? (
-        <View style={stylesheet.contentWrapper}>
+        <StreamControlsWrapper>
           <View style={stylesheet.listHeaderContent}>{input.pendingPermissions}</View>
-        </View>
+        </StreamControlsWrapper>
       ) : null}
       {input.bottomOverlayInset > 0 ? (
         <BottomOverlayInset height={input.bottomOverlayInset} />
@@ -217,6 +220,7 @@ function renderStreamItemWithTurnFooter(input: {
         input.layoutItem.item.kind === "assistant_message" &&
         hasWideVisualize(input.layoutItem.item.text)
       }
+      runsUnderInsets={rowRunsUnderInsets(input.layoutItem)}
     >
       {input.content}
     </StreamItemWrapper>
@@ -409,9 +413,20 @@ function ScrollToBottomButton({
 }) {
   const { t } = useTranslation();
   const isNearBottom = useIsNearBottom(nearBottom);
+  // The stream runs under the side insets and behind the composer; the button centers between
+  // the insets and sits above the composer.
+  const safeAreaInsets = useSafeAreaInsets();
+  const composerOverlayInset = useStreamBottomOverlayInset();
   const containerStyle = useMemo(
-    () => [stylesheet.scrollToBottomContainer, { bottom: bottomOffset }],
-    [bottomOffset],
+    () => [
+      stylesheet.scrollToBottomContainer,
+      {
+        bottom: composerOverlayInset + bottomOffset,
+        left: safeAreaInsets.left,
+        right: safeAreaInsets.right,
+      },
+    ],
+    [bottomOffset, composerOverlayInset, safeAreaInsets.left, safeAreaInsets.right],
   );
   if (isNearBottom && !isTimelineDetached) return null;
   return (
@@ -1900,12 +1915,12 @@ const stylesheet = StyleSheet.create((theme) => ({
   listContentContainerCompact: {
     paddingVertical: 0,
     flexGrow: 1,
-    paddingHorizontal: theme.spacing[3],
+    paddingHorizontal: STREAM_LIST_HORIZONTAL_PADDING.compact,
   },
   listContentContainerWide: {
     paddingVertical: 0,
     flexGrow: 1,
-    paddingHorizontal: theme.spacing[4],
+    paddingHorizontal: STREAM_LIST_HORIZONTAL_PADDING.regular,
   },
   forwardListContentContainer: {
     paddingTop: theme.spacing[4],
@@ -2044,11 +2059,29 @@ const permissionStyles = StyleSheet.create((theme) => ({
   },
 }));
 
+/**
+ * The messages' text runs under the side insets; the user message keeps its own buttons inside.
+ * Every other row, like a tool call, a permission prompt or a plugin item, has controls, so its
+ * content stays inside the insets.
+ */
+function rowRunsUnderInsets(layoutItem: StreamLayoutItem): boolean {
+  const kind = layoutItem.item.kind;
+  return kind === "assistant_message" || kind === "user_message";
+}
+
+/** A row outside the item list, like the pending permission prompts, with its controls inside. */
+function StreamControlsWrapper({ children }: { children: ReactNode }) {
+  const controlsPadding = useStreamControlsRowPadding();
+  const style = useMemo(() => [stylesheet.contentWrapper, controlsPadding], [controlsPadding]);
+  return <View style={style}>{children}</View>;
+}
+
 interface StreamItemWrapperProps {
   gapBelow: number;
   turnIndent: TurnIndent;
   wide: boolean;
   contentMaxWidth?: number;
+  runsUnderInsets: boolean;
   children: ReactNode;
 }
 
@@ -2057,15 +2090,18 @@ function StreamItemWrapper({
   turnIndent,
   wide,
   contentMaxWidth,
+  runsUnderInsets,
   children,
 }: StreamItemWrapperProps) {
+  const controlsPadding = useStreamControlsRowPadding();
   const wrapperStyle = useMemo(
     () => [
       stylesheet.streamItemWrapper,
       wide && stylesheet.wideStreamItem(contentMaxWidth),
       { marginBottom: turnIndent === "nested" || turnIndent === "openedHost" ? 0 : gapBelow },
+      runsUnderInsets ? null : controlsPadding,
     ],
-    [contentMaxWidth, gapBelow, turnIndent, wide],
+    [contentMaxWidth, controlsPadding, gapBelow, runsUnderInsets, turnIndent, wide],
   );
   const gapStyle = useMemo(() => ({ paddingBottom: gapBelow }), [gapBelow]);
   switch (turnIndent) {

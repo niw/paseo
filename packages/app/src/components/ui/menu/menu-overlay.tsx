@@ -28,6 +28,7 @@ import { Keyframe, runOnJS } from "react-native-reanimated";
 import { StyleSheet } from "react-native-unistyles";
 import { FloatingScrollView, FloatingSurface } from "@/components/ui/floating";
 import { isWeb } from "@/constants/platform";
+import { useWindowSafeAreaInsets } from "@/components/safe-area-edges";
 import type { KeyboardFocusScope } from "@/keyboard";
 import { getOverlayRoot, OverlayLayerProvider, useOverlayLayer } from "@/lib/overlay-root";
 import {
@@ -126,6 +127,8 @@ export function useAnchoredPosition({
   const [position, setPosition] = useState<SurfacePosition | null>(null);
   const [actualPlacement, setActualPlacement] = useState<Placement>(side);
   const heldSideRef = useRef<Placement | null>(null);
+  // Keep the surface clear of a side camera strip; the window's insets, not the anchor region's.
+  const { left: safeAreaLeft, right: safeAreaRight } = useWindowSafeAreaInsets();
 
   const viewportMaxHeight = Math.max(screenHeight - 16, 0);
   const resolvedMaxHeight =
@@ -184,7 +187,12 @@ export function useAnchoredPosition({
     const result = computePosition({
       triggerRect,
       contentSize: visibleContentSize,
-      displayArea: { x: 0, y: 0, width: screenWidth, height: screenHeight },
+      displayArea: {
+        x: safeAreaLeft,
+        y: 0,
+        width: Math.max(screenWidth - safeAreaLeft - safeAreaRight, 0),
+        height: screenHeight,
+      },
       placement: heldSide ?? side,
       alignment: align,
       offset,
@@ -203,6 +211,8 @@ export function useAnchoredPosition({
     align,
     offset,
     flipHorizontal,
+    safeAreaLeft,
+    safeAreaRight,
   ]);
 
   const onContentLayout = useCallback(

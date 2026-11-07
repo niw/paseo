@@ -9,7 +9,6 @@ function makeViewport(overrides: Partial<ViewportSnapshot> = {}): ViewportSnapsh
     width: 1280,
     height: 800,
     safeArea,
-    topBand: null,
     divisions: [],
     verticalBarEdge: "none",
     verticalBar: null,
@@ -34,7 +33,6 @@ function makeIntent(overrides: Partial<ShellIntent> = {}): ShellIntent {
     hasTopLeftWindowControls: false,
     leadingUsageItemShown: false,
     touchPrimaryPointer: false,
-    consumesWideTopInset: false,
     ...overrides,
   };
 }
@@ -146,11 +144,12 @@ describe("solveShellLayout", () => {
       intent,
     );
     expect(landscape.canDockSidebars).toBe(true);
+    // Docked sidebars grow by the inset of the window edge they touch.
     expect(landscape.leading.placement).toBe("dock");
-    expect(landscape.leading.width).toBe(320);
+    expect(landscape.leading.width).toBe(320 + 24);
     expect(landscape.trailing.placement).toBe("dock");
-    expect(landscape.trailing.width).toBe(320);
-    // Usable width is 1200 - 24 - 24 = 1152; 1152 - 320 - 320 = 512 >= 500
+    expect(landscape.trailing.width).toBe(320 + 24);
+    // 1200 - 344 - 344 = 512 >= 500
     expect(landscape.center.width).toBe(512);
     expect(landscape.center.chrome.headerVariant).toBe("full");
     expect(landscape.center.chrome.floatingHeader).toBe(false);
@@ -161,7 +160,6 @@ describe("solveShellLayout", () => {
     const intent = makeIntent({
       leadingWantedDocked: true,
       trailingWantedOpen: true,
-      consumesWideTopInset: true,
     });
 
     const folded = solveShellLayout(
@@ -185,13 +183,13 @@ describe("solveShellLayout", () => {
       intent,
     );
     expect(unfolded.canDockSidebars).toBe(true);
-    // Wide web surface consumes top, left, and right; docked regions do not double-count them.
-    expect(unfolded.leading.insets).toEqual({ top: 0, right: 0, bottom: 20, left: 0 });
-    expect(unfolded.center.insets).toEqual({ top: 0, right: 0, bottom: 20, left: 0 });
-    expect(unfolded.trailing.insets).toEqual({ top: 0, right: 0, bottom: 20, left: 0 });
-    expect(unfolded.leading.width + unfolded.center.width + unfolded.trailing.width).toBe(
-      1280 - 12 - 12,
-    );
+    // Each docked region takes the insets of the window edges it touches.
+    expect(unfolded.leading.insets).toEqual({ top: 32, right: 0, bottom: 20, left: 12 });
+    expect(unfolded.center.insets).toEqual({ top: 32, right: 0, bottom: 20, left: 0 });
+    expect(unfolded.trailing.insets).toEqual({ top: 32, right: 12, bottom: 20, left: 0 });
+    expect(unfolded.leading.width).toBe(320 + 12);
+    expect(unfolded.trailing.width).toBe(320 + 12);
+    expect(unfolded.leading.width + unfolded.center.width + unfolded.trailing.width).toBe(1280);
   });
 
   it("eliminates #9465 and Capture C ping-pong on 800pt portrait Open Explorer", () => {
@@ -222,12 +220,11 @@ describe("solveShellLayout", () => {
     expect(after.center.chrome.showsTabRail).toBe(false);
   });
 
-  it("solves hardware book-fold divisions, vertical bar, and topBand atomically (#8886)", () => {
+  it("solves hardware book-fold divisions and a vertical bar atomically (#8886)", () => {
     const viewport = makeViewport({
       width: 951,
       height: 669,
       safeArea: { top: 18, right: 84, bottom: 20, left: 0 },
-      topBand: { top: 18, trailingObstruction: { width: 120, height: 44 } },
       verticalBarEdge: "trailing",
       verticalBar: { x: 875, y: 160, width: 44, height: 450 },
       divisions: [{ x: 465, y: 0, width: 21, height: 669 }],
@@ -242,18 +239,20 @@ describe("solveShellLayout", () => {
         touchPrimaryPointer: true,
       }),
     );
-    expect(layout.division).toEqual({ sidebarWidth: 465, gap: 21, contentWidth: 381 });
+    // The content region spans the right inset (84), which it takes as padding.
+    expect(layout.division).toEqual({ sidebarWidth: 465, gap: 21, contentWidth: 465 });
     expect(layout.leading.placement).toBe("dock");
     expect(layout.leading.width).toBe(465);
     expect(layout.leading.resizable).toBe(false);
-    expect(layout.center.width).toBe(381);
+    expect(layout.center.width).toBe(465);
+    expect(layout.center.insets.right).toBe(84);
     expect(layout.center.chrome.actionsPlacement).toBe("vertical-bar");
     expect(layout.center.chrome.headerVariant).toBe("compact");
-    // In a topBand, CompactHeader uses the titlebar height (44 on touch) instead of 8 + 56.
-    expect(layout.center.chrome.headerHeight).toBe(18 + 44);
+    expect(layout.center.chrome.headerHeight).toBe(18 + 8 + 56);
 
     // Entering focus mode hides the sidebar, but WindowLayoutDivisionGap still reserves
-    // sidebarWidth + gap on a divided window, so center stays 381pt compact.
+    // sidebarWidth + gap on a divided window, so center stays 465pt (381pt inside the inset)
+    // compact.
     const focusedOnDivision = solveShellLayout(
       viewport,
       makeIntent({
@@ -264,7 +263,7 @@ describe("solveShellLayout", () => {
       }),
     );
     expect(focusedOnDivision.leading.placement).toBe("hidden");
-    expect(focusedOnDivision.center.width).toBe(381);
+    expect(focusedOnDivision.center.width).toBe(465);
     expect(focusedOnDivision.center.chrome.headerVariant).toBe("compact");
     expect(focusedOnDivision.center.chrome.showsTabRail).toBe(false);
   });
@@ -409,13 +408,22 @@ describe("solveShellLayout", () => {
       }),
     );
     expect(windowsDocked.chromeCorners).toEqual({
-      leading: "none",
+      leading: "top-left",
       center: "top-left",
       trailing: "top-right",
       sidebarToggleOwner: "content",
     });
     expect(windowsDocked.trailing.width).toBe(320);
     expect(windowsDocked.trailing.tabRailWidth).toBe(320 - 138);
+  });
+
+  it("gives a compact sidebar both top corners, since it covers the whole window", () => {
+    const compact = solveShellLayout(
+      makeViewport({ width: 420, height: 800 }),
+      makeIntent({ chromeEnabled: true }),
+    );
+    expect(compact.leading.placement).toBe("overlay");
+    expect(compact.chromeCorners.leading).toBe("both");
   });
 
   it("keeps unsuspended compact overlay host visible when activeOverlay is none so opening swipes stay visible", () => {

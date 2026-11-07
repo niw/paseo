@@ -54,13 +54,11 @@ const COMPACT_INTENT: ShellIntent = {
   floatingHeaderEligible: true,
   hasTopLeftWindowControls: false,
   leadingUsageItemShown: false,
-  consumesWideTopInset: true,
 };
 const IOS_VIEWPORT: ViewportSnapshot = {
   width: 402,
   height: 874,
   safeArea: { top: 62, right: 0, bottom: 34, left: 0 },
-  topBand: null,
   divisions: [],
   verticalBarEdge: "none",
   verticalBar: null,

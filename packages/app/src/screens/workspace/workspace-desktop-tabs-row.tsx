@@ -1,4 +1,6 @@
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTopChromeRow } from "@/utils/desktop-window";
 import React, {
   Fragment,
   createContext,
@@ -1107,12 +1109,15 @@ function buildWorkspaceTabLayoutMetrics(input: {
   focusModeEnabled: boolean;
   showPaneSplitActions: boolean;
   showPaneMaximizeAction: boolean;
+  /** The side insets the row pads its controls by. */
+  safeAreaReservedWidth: number;
 }) {
   return {
     rowHorizontalInset: 0,
     actionsReservedWidth: Math.max(
       0,
-      DEFAULT_INLINE_ADD_BUTTON_RESERVED_WIDTH +
+      input.safeAreaReservedWidth +
+        DEFAULT_INLINE_ADD_BUTTON_RESERVED_WIDTH +
         (input.focusModeEnabled ? EXIT_FOCUS_MODE_RESERVED_WIDTH : 0) +
         (input.showPaneSplitActions ? PANE_SPLIT_ACTIONS_RESERVED_WIDTH : 0) +
         (input.showPaneMaximizeAction ? PANE_MAXIMIZE_ACTION_RESERVED_WIDTH : 0),
@@ -1271,14 +1276,28 @@ function ResolvedWorkspaceDesktopTabsRow({
   const tabScrollBoundary = useHorizontalScrollBoundary();
   const { labelMeasurements, handleTabLabelLayout } = useTabLabelMeasurements(expectedTabKeys);
 
+  // The row sits at the top of its region: it moves its ends in past the window's top corners.
+  const topChromeRow = useTopChromeRow();
+
+  // The row's border runs under the horizontal safe-area insets; its tabs stay inside them. In
+  // the workspace column's top rows the tabs also move in past a block covering a top corner.
+  const safeAreaInsets = useSafeAreaInsets();
+  const paddingLeft = safeAreaInsets.left + topChromeRow.left;
+  const paddingRight = safeAreaInsets.right + topChromeRow.right;
+  const safeAreaPaddingStyle = useMemo(
+    () => ({ paddingLeft, paddingRight }),
+    [paddingLeft, paddingRight],
+  );
+  const safeAreaReservedWidth = paddingLeft + paddingRight;
   const layoutMetrics = useMemo(
     () =>
       buildWorkspaceTabLayoutMetrics({
         focusModeEnabled,
         showPaneSplitActions,
         showPaneMaximizeAction,
+        safeAreaReservedWidth,
       }),
-    [focusModeEnabled, showPaneMaximizeAction, showPaneSplitActions],
+    [focusModeEnabled, safeAreaReservedWidth, showPaneMaximizeAction, showPaneSplitActions],
   );
 
   const panePanelKinds = useMemo(() => tabs.map(({ tab }) => tab.kind), [tabs]);
@@ -1481,8 +1500,10 @@ function ResolvedWorkspaceDesktopTabsRow({
 
   const row = (
     <View
-      style={[styles.tabsContainer, onSidebar && styles.tabsContainerSidebar]}
+      style={[styles.tabsContainer, onSidebar && styles.tabsContainerSidebar, safeAreaPaddingStyle]}
       testID="workspace-tabs-row"
+      ref={topChromeRow.ref}
+      onLayout={topChromeRow.onLayout}
     >
       <View
         style={styles.tabLabelMeasurements}

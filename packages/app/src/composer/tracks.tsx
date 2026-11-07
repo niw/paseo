@@ -33,6 +33,9 @@ import { CHAT_COLUMN_RAIL_DATASET } from "@/chat-rail";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import { isWeb } from "@/constants/platform";
 import { usePanelAwareHorizontalScrollGesture } from "@/mobile-panels/gestures";
+import { useHorizontalSafeAreaPadding } from "@/components/safe-area-edges";
+import { useStreamBottomOverlayInset } from "@/agent-stream/bottom-overlay";
+import { SPACING } from "@/styles/theme";
 import { getStatusDotColor } from "@/utils/status-dot-color";
 import { STATUS_INDICATOR_FILLED_DOT_SIZE } from "@/utils/status-indicator-geometry";
 import type { SidebarStateBucket } from "@/utils/sidebar-agent-state";
@@ -62,12 +65,21 @@ export function ComposerTrackBar({
   const isCompact = useIsCompactFormFactor();
   const scrollGesture = usePanelAwareHorizontalScrollGesture();
   const scrollBoundary = useHorizontalScrollBoundary();
+  // The bar spans the stream, which runs under the side insets; its pills stay inside them.
+  const safeAreaPadding = useHorizontalSafeAreaPadding(SPACING[4]);
+  // Where the stream runs behind a floating composer, the bar rests on the composer's top edge.
+  const composerOverlayInset = useStreamBottomOverlayInset();
+  const barStyle = useMemo(
+    () => [
+      styles.bar,
+      isCompact ? styles.barCompact : styles.barWide,
+      safeAreaPadding,
+      { bottom: composerOverlayInset },
+    ],
+    [composerOverlayInset, isCompact, safeAreaPadding],
+  );
   return (
-    <View
-      style={[styles.bar, isCompact ? styles.barCompact : styles.barWide]}
-      dataSet={CHAT_COLUMN_RAIL_DATASET}
-      pointerEvents="box-none"
-    >
+    <View style={barStyle} dataSet={CHAT_COLUMN_RAIL_DATASET} pointerEvents="box-none">
       <View ref={trackViewportRef} style={styles.trackViewport} pointerEvents="box-none">
         <GestureDetector gesture={scrollGesture}>
           <Animated.ScrollView

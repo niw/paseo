@@ -1,4 +1,6 @@
 import { useCallback, useMemo, type ReactNode } from "react";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ConsumeSideInsets } from "@/components/safe-area-edges";
 import { View } from "react-native";
 import { useWorkspaceTabDrag } from "@/components/workspace-tab-drag-context";
 import { StyleSheet } from "react-native-unistyles";
@@ -129,47 +131,42 @@ export function ExplorerSidebarDock({
 
   return (
     <RetainedPanel active>
-      <WindowChromeRegion corners="top-right">
-        <View style={styles.dock} testID="workspace-explorer-sidebar">
-          <TitlebarDragSurface style={styles.tabRailDragSurface}>
-            <WindowChromeSafeArea placement="inline" style={styles.tabRail}>
-              <View style={styles.tabRow}>
-                <WorkspaceDesktopTabsRow
-                  host="explorer"
-                  launchPurpose="supporting"
-                  isFocused={isWorkspaceFocused}
-                  ownsKeyboardShortcuts={false}
-                  setHoveredCloseTabKey={setHoveredCloseTabKey}
-                  onCopyResumeCommand={onCopyResumeCommand}
-                  onCopyAgentId={onCopyAgentId}
-                  onCopyTerminalId={onCopyTerminalId}
-                  onReloadAgent={onReloadAgent}
-                  onRenameTab={onRenameTab}
-                  onCloseTabsToLeft={handleCloseTabsToLeft}
-                  onCloseTabsToRight={handleCloseTabsToRight}
-                  onCloseOtherTabs={handleCloseOtherTabs}
-                  focusModeEnabled={false}
-                  onExitFocusMode={onExitFocusMode}
-                  externalDndContext={externalDndContext}
-                  paneId={pane.id}
-                  tabs={tabItems}
-                  normalizedServerId={normalizedServerId}
-                  normalizedWorkspaceId={normalizedWorkspaceId}
-                  activeDragTabId={activeDragTabId}
-                  tabDropPreviewIndex={
-                    tabDropPreview?.paneId === pane.id ? tabDropPreview.indicatorIndex : null
-                  }
-                  onNavigateTab={handleSelectTab}
-                  onCloseTab={onCloseTab}
-                  onCreateNewTab={onCreateNewTab}
-                  onReorderTabs={handleReorderTabs}
-                  availableWidth={explorerTabRailWidth}
-                />
-              </View>
-              {headerAction ? <View style={styles.headerAction}>{headerAction}</View> : null}
-              <View pointerEvents="none" style={styles.tabRailDivider} />
-            </WindowChromeSafeArea>
-          </TitlebarDragSurface>
+      <View style={styles.dock} testID="workspace-explorer-sidebar">
+        <ExplorerTabRail headerAction={headerAction}>
+          <WorkspaceDesktopTabsRow
+            host="explorer"
+            launchPurpose="supporting"
+            isFocused={isWorkspaceFocused}
+            ownsKeyboardShortcuts={false}
+            setHoveredCloseTabKey={setHoveredCloseTabKey}
+            onCopyResumeCommand={onCopyResumeCommand}
+            onCopyAgentId={onCopyAgentId}
+            onCopyTerminalId={onCopyTerminalId}
+            onReloadAgent={onReloadAgent}
+            onRenameTab={onRenameTab}
+            onCloseTabsToLeft={handleCloseTabsToLeft}
+            onCloseTabsToRight={handleCloseTabsToRight}
+            onCloseOtherTabs={handleCloseOtherTabs}
+            focusModeEnabled={false}
+            onExitFocusMode={onExitFocusMode}
+            externalDndContext={externalDndContext}
+            paneId={pane.id}
+            tabs={tabItems}
+            normalizedServerId={normalizedServerId}
+            normalizedWorkspaceId={normalizedWorkspaceId}
+            activeDragTabId={activeDragTabId}
+            tabDropPreviewIndex={
+              tabDropPreview?.paneId === pane.id ? tabDropPreview.indicatorIndex : null
+            }
+            onNavigateTab={handleSelectTab}
+            onCloseTab={onCloseTab}
+            onCreateNewTab={onCreateNewTab}
+            onReorderTabs={handleReorderTabs}
+            availableWidth={explorerTabRailWidth}
+          />
+        </ExplorerTabRail>
+        {/* The tab rail is the panel's top row; the panes under it own no window corner. */}
+        <WindowChromeRegion corners="none">
           <View style={styles.content}>
             <WorkspacePanelHost
               paneId={pane.id}
@@ -182,9 +179,43 @@ export function ExplorerSidebarDock({
               buildPaneContentModel={buildPaneContentModel}
             />
           </View>
-        </View>
-      </WindowChromeRegion>
+        </WindowChromeRegion>
+      </View>
     </RetainedPanel>
+  );
+}
+
+/**
+ * The rail and its divider reach the panel's edges under a side inset; the tabs and the header
+ * action stay inside it. The rail pads the insets once, so the tabs row inside sees none.
+ */
+function ExplorerTabRail({
+  headerAction,
+  children,
+}: {
+  headerAction: ReactNode;
+  children: ReactNode;
+}) {
+  const insets = useSafeAreaInsets();
+  return (
+    <TitlebarDragSurface style={styles.tabRailDragSurface}>
+      <WindowChromeSafeArea
+        placement="inline"
+        style={styles.tabRail}
+        paddingLeftExtra={insets.left}
+        paddingRightExtra={insets.right}
+      >
+        {/* The rail moves its ends in past the window's top corners, so the tab row inside it
+            does not. */}
+        <WindowChromeRegion corners="none">
+          <ConsumeSideInsets>
+            <View style={styles.tabRow}>{children}</View>
+            {headerAction ? <View style={styles.headerAction}>{headerAction}</View> : null}
+          </ConsumeSideInsets>
+        </WindowChromeRegion>
+        <View pointerEvents="none" style={styles.tabRailDivider} />
+      </WindowChromeSafeArea>
+    </TitlebarDragSurface>
   );
 }
 

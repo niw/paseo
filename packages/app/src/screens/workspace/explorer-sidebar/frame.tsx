@@ -1,5 +1,4 @@
 import { useCallback } from "react";
-import { View } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import {
   FileExplorerCloseGestureContext,
@@ -11,6 +10,8 @@ import { RetainedPanelActivity } from "@/components/retained-panel";
 import { useTrailingRegionLayout } from "@/shell-layout/provider";
 import { ResizableDockFrame } from "@/shell-layout/resizable-dock-frame";
 import { useWorkspaceLayoutStore } from "@/stores/workspace-layout-store";
+import { HorizontalSafeAreaRegion } from "@/components/safe-area-edges";
+import { WindowChromeRegion } from "@/utils/desktop-window";
 import { useExplorerGeometry } from "./geometry";
 import type { ExplorerFrameProps } from "./frame-props";
 
@@ -30,12 +31,14 @@ function ExplorerFrameBase({
   const { gesture, gestureRef } = useCloseFileExplorerGesture(isWorkspaceActive && overlay);
   const resize = useWorkspaceLayoutStore((state) => state.resizeExplorerSidebar);
   const resolvedWidth = trailing.width;
+  // The stored width leaves out the inset the docked panel grows by.
+  const storedWidth = resolvedWidth - (dockOpen ? trailing.insets.right : 0);
   const onResize = useCallback(
     (width: number) => {
-      if (width === resolvedWidth) return;
+      if (width === storedWidth) return;
       resize(persistenceKey, width);
     },
-    [persistenceKey, resize, resolvedWidth],
+    [persistenceKey, resize, storedWidth],
   );
   const geometry = useExplorerGeometry({
     width: resolvedWidth,
@@ -62,10 +65,19 @@ function ExplorerFrameBase({
             dragging={geometry.dragging}
             dragWidth={geometry.dragWidth}
           >
-            <View style={styles.content}>
+            {/* The panel is a region like the column beside it: its panes run to its edges and
+                keep their own controls inside the insets of the window edges it touches. */}
+            <HorizontalSafeAreaRegion
+              edges={overlay ? OVERLAY_SAFE_AREA_EDGES : DOCKED_SAFE_AREA_EDGES}
+              style={styles.content}
+            >
               {resizeEnabled ? geometry.resizeHandle : null}
-              {children}
-            </View>
+              {/* The panel's tab row sits in the window's top-right corner, and in both top
+                  corners as an overlay. */}
+              <WindowChromeRegion corners={overlay ? "both" : "top-right"}>
+                {children}
+              </WindowChromeRegion>
+            </HorizontalSafeAreaRegion>
           </ResizableDockFrame>
         </MobilePanelOverlay>
       </FileExplorerCloseGestureContext>
@@ -78,3 +90,6 @@ export const ExplorerFrame = withUnistyles(ExplorerFrameBase, (theme) => ({
 const styles = StyleSheet.create({
   content: { flex: 1, minHeight: 0 },
 });
+// Docked, the panel touches the window's right edge; as an overlay it covers the whole width.
+const DOCKED_SAFE_AREA_EDGES = { left: false, right: true } as const;
+const OVERLAY_SAFE_AREA_EDGES = { left: true, right: true } as const;

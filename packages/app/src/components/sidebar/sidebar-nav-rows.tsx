@@ -1,4 +1,5 @@
 import { router } from "expo-router";
+import { useFullBleedStyle } from "@/components/padded-side-insets";
 import { useCallback, useMemo, useRef } from "react";
 import { View, type StyleProp, type ViewStyle } from "react-native";
 import { PluginSidebarItem } from "@/plugins/sidebar-items";
@@ -33,11 +34,13 @@ export function useVisibleSidebarNavItems() {
 export function SidebarNavRows({ style, onBeforeNavigate }: SidebarNavRowsProps) {
   const visibleItems = useVisibleSidebarNavItems();
   const groupRef = useRef<View | null>(null);
+  // The group's bottom rule reaches the sidebar's edges past a side inset; its rows stay inside.
+  const fullBleedStyle = useFullBleedStyle();
 
   if (visibleItems.length === 0) return null;
 
   return (
-    <View ref={groupRef} collapsable={false} style={style}>
+    <View ref={groupRef} collapsable={false} style={[style, fullBleedStyle]}>
       {visibleItems.map((item) => (
         <PluginSidebarItem
           key={item.key}

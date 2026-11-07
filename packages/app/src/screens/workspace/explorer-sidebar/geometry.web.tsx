@@ -11,8 +11,12 @@ export function useExplorerGeometry({
   width,
   minWidth,
   containerWidth,
+  insets,
+  overlay,
   onResize,
 }: ExplorerGeometryInput): ExplorerGeometry {
+  // The docked panel is as wide as its stored width plus the right edge's inset.
+  const dockInset = overlay ? 0 : insets.right;
   const [previewWidth, setPreviewWidth] = useState<number | null>(null);
   const requestedWidth =
     previewWidth !== null
@@ -39,10 +43,10 @@ export function useExplorerGeometry({
           requestedWidth: next[1] * containerWidth,
           containerWidth,
           minWidth,
-        }),
+        }) - dockInset,
       );
     },
-    [containerWidth, minWidth, onResize],
+    [containerWidth, dockInset, minWidth, onResize],
   );
   return {
     dockWidth: requestedWidth,

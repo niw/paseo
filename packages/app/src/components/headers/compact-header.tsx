@@ -18,9 +18,12 @@ import {
   HEADER_INNER_HEIGHT_MOBILE,
   HEADER_TOP_PADDING_MOBILE,
 } from "@/constants/layout";
-import { WindowChromeSafeArea } from "@/utils/desktop-window";
+import {
+  WindowChromeSafeArea,
+  useTopChromeInsets,
+  useWindowChromeCornerInsets,
+} from "@/utils/desktop-window";
 import type { ShortcutKey } from "@/utils/format-shortcut";
-import { useTopBand } from "@/window-layout";
 
 const ThemedArrowLeft = withUnistyles(ArrowLeft);
 
@@ -48,8 +51,7 @@ interface CompactHeaderProps {
  * left-aligned between them. Neither the header nor its islands draw a background, so it reads the
  * same in flow and floating over content (see `FloatingHeaderLayout`, whose fade gives the icons
  * contrast). Its height matches the old flat header, so anything
- * offset by the header height still lines up. In a window's top band it takes the top bar's
- * place, like the full header. The column hosting it reserves any window-chrome corner it owns.
+ * offset by the header height still lines up.
  */
 export function CompactHeader({
   navigation,
@@ -63,18 +65,31 @@ export function CompactHeader({
   testID,
 }: CompactHeaderProps) {
   const insets = useSafeAreaInsets();
-  const inTopBand = useTopBand() !== null;
-  const usesTitlebarHeight = inTopBand || inDesktopTitlebar;
+  // Beside an occluded corner the row shares the top inset instead of sitting below it, and its
+  // ends clear the window's top corners.
+  const topChrome = useTopChromeInsets(
+    inDesktopTitlebar
+      ? HEADER_INNER_HEIGHT
+      : HEADER_INNER_HEIGHT_MOBILE + HEADER_TOP_PADDING_MOBILE,
+  );
+  const cornerInsets = useWindowChromeCornerInsets();
   const rootStyle = useMemo(
     () => [
       styles.root,
       {
-        paddingTop: insets.top + (usesTitlebarHeight ? 0 : HEADER_TOP_PADDING_MOBILE),
-        marginLeft: insets.left,
-        marginRight: insets.right,
+        paddingTop: topChrome.paddingTop + (inDesktopTitlebar ? 0 : HEADER_TOP_PADDING_MOBILE),
+        marginLeft: insets.left + cornerInsets.left,
+        marginRight: insets.right + cornerInsets.right,
       },
     ],
-    [usesTitlebarHeight, insets.top, insets.left, insets.right],
+    [
+      cornerInsets.left,
+      cornerInsets.right,
+      inDesktopTitlebar,
+      insets.left,
+      insets.right,
+      topChrome.paddingTop,
+    ],
   );
 
   return (
@@ -84,7 +99,7 @@ export function CompactHeader({
           <View style={rootStyle} testID={testID}>
             <View
               style={[
-                usesTitlebarHeight ? styles.titlebarRow : styles.row,
+                inDesktopTitlebar ? styles.titlebarRow : styles.row,
                 inDesktopTitlebar && styles.desktopTitlebarDividerSpace,
               ]}
             >

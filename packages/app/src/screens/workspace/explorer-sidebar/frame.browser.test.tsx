@@ -29,7 +29,6 @@ function makeIntent(overrides: Partial<ShellIntent> = {}): ShellIntent {
     floatingHeaderEligible: false,
     hasTopLeftWindowControls: false,
     leadingUsageItemShown: false,
-    consumesWideTopInset: true,
     ...overrides,
   };
 }

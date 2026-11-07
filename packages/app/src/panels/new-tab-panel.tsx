@@ -9,6 +9,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
+import { useHorizontalSafeAreaPadding } from "@/components/safe-area-edges";
 import {
   Pressable,
   ScrollView,
@@ -278,6 +279,12 @@ const NewTabPanel = memo(function NewTabPanel(): ReactElement {
   const containerRef = useRef<View | null>(null);
   const [scrollViewportHeight, setScrollViewportHeight] = useState<number | null>(null);
   const [launchersHeight, setLaunchersHeight] = useState<number | null>(null);
+  // The panel scrolls edge to edge; its launcher rows stay inside the side insets.
+  const safeAreaPadding = useHorizontalSafeAreaPadding(SPACING[6]);
+  const scrollContentStyle = useMemo(
+    () => [styles.scrollContent, safeAreaPadding],
+    [safeAreaPadding],
+  );
   const groups = useWorkspaceTabLaunchCatalog({
     serverId,
     purpose: host === "explorer" ? "supporting" : "primary",
@@ -385,7 +392,7 @@ const NewTabPanel = memo(function NewTabPanel(): ReactElement {
     <View ref={containerRef} style={styles.container} testID="workspace-new-tab-panel">
       <ScrollView
         style={styles.container}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={scrollContentStyle}
         onLayout={handleScrollLayout}
       >
         <View
