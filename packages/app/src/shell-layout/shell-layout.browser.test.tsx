@@ -121,7 +121,6 @@ function makeIntent(overrides: Partial<ShellIntent> = {}): ShellIntent {
     floatingHeaderEligible: true,
     hasTopLeftWindowControls: false,
     leadingUsageItemShown: false,
-    consumesWideTopInset: true,
     ...overrides,
   };
 }
@@ -1191,6 +1190,8 @@ function CenterColumnDraftShell({
   );
 }
 
+const CENTER_SAFE_AREA_EDGES = { left: true, right: true } as const;
+
 function CenterColumnWithDraft({ floating }: { floating: boolean }) {
   const layout = useShellLayout();
   const header = React.useMemo(
@@ -1207,6 +1208,8 @@ function CenterColumnWithDraft({ floating }: { floating: boolean }) {
       header={header}
       floating={!layout.canDockSidebars && floating}
       headerHeight={layout.center.chrome.headerHeight}
+      safeAreaEdges={CENTER_SAFE_AREA_EDGES}
+      bodyCorners="none"
     >
       <EditingTextInput testID="center-draft-input" initialValue="unsent phase 3 draft" />
     </WorkspaceCenterColumn>
@@ -1388,7 +1391,7 @@ describe("Phase 3 persistent RegionSlot, LeftSidebar, WorkspaceCenterColumn, and
       const compactHeader = useMemo(() => <View testID={`ws-${id}-compact`} />, [id]);
       const surfaceStyle = useMemo(() => ({ flex: 1 }), []);
       return (
-        <WindowLayoutSurface compact={false} style={surfaceStyle}>
+        <WindowLayoutSurface style={surfaceStyle}>
           <AdaptiveWorkspaceChrome compactHeader={compactHeader}>
             <View testID={`ws-${id}-full`} />
           </AdaptiveWorkspaceChrome>

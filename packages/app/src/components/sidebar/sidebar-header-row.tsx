@@ -7,6 +7,9 @@ import {
   type Ref,
 } from "react";
 import { Text, View } from "react-native";
+import { SPACING } from "@/styles/theme";
+import { usePaddedSideInsets } from "@/components/padded-side-insets";
+import { useWindowChromeCornerInsets } from "@/utils/desktop-window";
 import { StyleSheet } from "react-native-unistyles";
 import {
   HEADER_INNER_HEIGHT,
@@ -73,6 +76,23 @@ export function SidebarHeaderRow({
   const handlePointerEnter = useCallback(() => setIsHovered(true), []);
   const handlePointerLeave = useCallback(() => setIsHovered(false), []);
   const isHighlighted = isHovered || isActive;
+  // The header row's bottom rule reaches the sidebar's edges past a side inset; the row's content
+  // keeps its own padding inside the inset. It is the sidebar's top row, so it also clears the
+  // window's top corners.
+  const padded = usePaddedSideInsets();
+  const cornerInsets = useWindowChromeCornerInsets();
+  const headerBleedStyle = useMemo(
+    () =>
+      variant === "header"
+        ? {
+            marginLeft: -padded.left,
+            marginRight: -padded.right,
+            paddingLeft: SPACING[2] + padded.left + cornerInsets.left,
+            paddingRight: SPACING[2] + padded.right + cornerInsets.right,
+          }
+        : null,
+    [cornerInsets.left, cornerInsets.right, padded.left, padded.right, variant],
+  );
   const iconSize = ROW_ICON_SIZES[variant];
 
   let right = trailing ?? null;
@@ -99,7 +119,11 @@ export function SidebarHeaderRow({
   );
 
   return (
-    <View ref={rowRef} collapsable={false} style={getContainerStyle(variant, isCompact)}>
+    <View
+      ref={rowRef}
+      collapsable={false}
+      style={[getContainerStyle(variant, isCompact), headerBleedStyle]}
+    >
       <PressRow
         style={[styles.row, isHighlighted && styles.rowHighlighted]}
         onPointerEnter={handlePointerEnter}

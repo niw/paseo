@@ -81,7 +81,6 @@ const SHELL_INTENT: ShellIntent = {
   floatingHeaderEligible: true,
   hasTopLeftWindowControls: false,
   leadingUsageItemShown: false,
-  consumesWideTopInset: true,
 };
 const PANE_CONTAINER_STYLE = { width: 800, padding: 8 } as const;
 const ACTION_ROW_STYLE = { flexDirection: "row", gap: 8, paddingVertical: 4 } as const;

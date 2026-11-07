@@ -39,7 +39,6 @@ const WIDE_INTENT: ShellIntent = {
   floatingHeaderEligible: true,
   hasTopLeftWindowControls: false,
   leadingUsageItemShown: true,
-  consumesWideTopInset: true,
   touchPrimaryPointer: false,
 };
 

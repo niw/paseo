@@ -53,7 +53,6 @@ describe("buildViewportSnapshotFromNative", () => {
       width: 412,
       height: 915,
       safeArea: fallbackInsets,
-      topBand: null,
       divisions: [],
       verticalBarEdge: "none",
       verticalBar: null,
@@ -75,8 +74,8 @@ describe("buildViewportSnapshotFromNative", () => {
     expect(result.snapshot.height).toBe(915);
   });
 
-  it("commits bounds, safeAreaInsets, divisions, topBand, and fontScale from one atomic event", () => {
-    // Unfolded book-style device with top bar beside status region and vertical fold division
+  it("commits bounds, safeAreaInsets, divisions, and fontScale from one atomic event", () => {
+    // Unfolded book-style device with a corner block beside the status region and a fold division
     const nativeEvent = makeNativeEvent({
       bounds: { x: 0, y: 0, width: 669, height: 951 },
       safeAreaInsets: { top: 82, right: 0, bottom: 34, left: 0 },
@@ -97,9 +96,8 @@ describe("buildViewportSnapshotFromNative", () => {
     expect(result.snapshot).toEqual({
       width: 669,
       height: 951,
-      // Top resolved to topBar.y (26) and bottom to bottomClearance (24)
-      safeArea: { top: 26, right: 0, bottom: 24, left: 0 },
-      topBand: { top: 26, trailingObstruction: { width: 144, height: 56 } },
+      // The top inset stays the system's; bottom resolves to bottomClearance (24).
+      safeArea: { top: 82, right: 0, bottom: 24, left: 0 },
       divisions: [{ x: 324, y: 0, width: 21, height: 951 }],
       verticalBarEdge: "none",
       verticalBar: null,

@@ -1,7 +1,7 @@
 import React, { act, Profiler } from "react";
 import { createRoot } from "react-dom/client";
 import { Dimensions, Text, View } from "react-native";
-import { SafeAreaInsetsContext } from "react-native-safe-area-context";
+import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 import { ScreenTitle } from "@/components/headers/screen-title";
@@ -36,7 +36,6 @@ const DIVISION_INTENT: ShellIntent = {
   floatingHeaderEligible: false,
   hasTopLeftWindowControls: false,
   leadingUsageItemShown: false,
-  consumesWideTopInset: false,
 };
 
 let activeGeometryEmitter: ((payload: NativeWindowGeometryEvent) => void) | null = null;
@@ -70,20 +69,25 @@ function headerRowHeight(): number {
   return Math.round(el.getBoundingClientRect().height);
 }
 
-function surfacePadding(): { top: string; right: string } {
-  const inner = container.querySelector<HTMLElement>('[data-testid="surface-inner"]');
-  const surface = inner?.parentElement;
-  if (!surface) throw new Error("WindowLayoutSurface is not mounted");
-  const computed = window.getComputedStyle(surface);
-  return { top: computed.paddingTop, right: computed.paddingRight };
+/** The insets the surface hands its content: it pads none, so they are the window's. */
+function surfaceContentInsets(): string {
+  const el = container.querySelector<HTMLElement>('[data-testid="surface-insets"]');
+  if (!el) throw new Error("surface-insets is not mounted");
+  return el.textContent ?? "";
+}
+
+function SurfaceInsetsProbe() {
+  const { top, right } = useSafeAreaInsets();
+  return <Text testID="surface-insets">{`${top},${right}`}</Text>;
 }
 
 function NativeGeometryHarness() {
   return (
     <SafeAreaInsetsContext.Provider value={INITIAL_SAFE_AREA}>
       <NativeViewportProviderView probeComponent={FakeGeometryProbe}>
-        <WindowLayoutSurface compact={false} style={SURFACE_STYLE}>
+        <WindowLayoutSurface style={SURFACE_STYLE}>
           <View testID="surface-inner">
+            <SurfaceInsetsProbe />
             <View testID="header-row-box">
               <SidebarHeaderRow icon={null} label="Workspaces" onPress={NOOP} variant="header" />
             </View>
@@ -159,7 +163,7 @@ describe("ViewportProvider (web)", () => {
 });
 
 describe("NativeViewportProviderView", () => {
-  it("publishes bounds, safe area, topBand, and divisions atomically to WindowLayoutSurface and AdaptiveWorkspaceChrome without mismatch-null", async () => {
+  it("publishes bounds, safe area, and divisions atomically to WindowLayoutSurface and AdaptiveWorkspaceChrome without mismatch-null", async () => {
     await page.viewport(1280, 800);
     await expect.poll(() => Dimensions.get("window").width).toBe(1280);
     await act(async () => {
@@ -182,10 +186,10 @@ describe("NativeViewportProviderView", () => {
       activeGeometryEmitter!(foldEvent);
     });
 
-    // Single atomic commit: compact header height, topBand top inset (18px), and compact chrome
-    // even while window.innerWidth is still 1280.
+    // Single atomic commit: compact header height, the top inset, and compact chrome even while
+    // window.innerWidth is still 1280.
     expect(headerRowHeight()).toBe(HEADER_INNER_HEIGHT_MOBILE);
-    expect(surfacePadding()).toEqual({ top: "18px", right: "0px" });
+    expect(surfaceContentInsets()).toBe("44,0");
     expect(container.querySelector('[data-testid="vp-header-compact"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="vp-header-full"]')).toBeNull();
 
@@ -207,11 +211,11 @@ describe("NativeViewportProviderView", () => {
     });
 
     expect(headerRowHeight()).toBe(HEADER_INNER_HEIGHT);
-    expect(surfacePadding()).toEqual({ top: "32px", right: "84px" });
+    expect(surfaceContentInsets()).toBe("32,84");
     expect(container.querySelector('[data-testid="vp-header-compact"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="vp-header-full"]')).toBeNull();
 
-    // Removing the division on the same 951x669 bounds widens center to 547px -> full header.
+    // Removing the division on the same 951x669 bounds widens center to 631px -> full header.
     await act(async () => {
       activeGeometryEmitter!({
         bounds: { x: 0, y: 0, width: 951, height: 669 },
@@ -236,8 +240,9 @@ describe("NativeViewportProviderView", () => {
       root.render(
         <SafeAreaInsetsContext.Provider value={FALLBACK_SAFE_AREA}>
           <NativeViewportProviderView probeComponent={null}>
-            <WindowLayoutSurface compact={false} style={SURFACE_STYLE}>
+            <WindowLayoutSurface style={SURFACE_STYLE}>
               <View testID="surface-inner">
+                <SurfaceInsetsProbe />
                 <View testID="header-row-box">
                   <SidebarHeaderRow
                     icon={null}
@@ -254,6 +259,6 @@ describe("NativeViewportProviderView", () => {
     });
 
     expect(headerRowHeight()).toBe(HEADER_INNER_HEIGHT_MOBILE);
-    expect(surfacePadding()).toEqual({ top: "28px", right: "0px" });
+    expect(surfaceContentInsets()).toBe("28,0");
   });
 });

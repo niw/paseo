@@ -38,10 +38,13 @@ import FolderPlus from "lucide-react-native/icons/folder-plus";
 import RotateCw from "lucide-react-native/icons/rotate-cw";
 import Upload from "lucide-react-native/icons/upload";
 import { MaterialFileIcon } from "@/components/material-file-icon";
+import { RegionPaddedView } from "@/components/padded-side-insets";
 import {
   TreeChevron,
   TreeIndentGuides,
   treeRowPaddingLeft,
+  useTreeRowInsets,
+  WORKSPACE_PANE_TRAILING_GLYPH_RAIL,
   workspaceTreeRowStyles,
   WORKSPACE_TREE_ICON_LABEL_GAP,
   WORKSPACE_TREE_ICON_SIZE,
@@ -220,6 +223,14 @@ function listRowPath(row: ExplorerListRow): string | null {
   return row.type === "rename" ? row.entry.path : null;
 }
 
+/** A row's padding inside its region's side insets; see `useTreeRowInsets`. */
+function treeRowEdgePadding(depth: number, insets: { left: number; right: number }) {
+  return {
+    paddingLeft: treeRowPaddingLeft(depth) + insets.left,
+    paddingRight: WORKSPACE_PANE_TRAILING_GLYPH_RAIL + insets.right,
+  };
+}
+
 function listRowKeyExtractor(row: ExplorerListRow) {
   if (row.type === "entry") {
     return row.row.entry.path;
@@ -245,6 +256,11 @@ function EntryNameInputRow({
   const { t } = useTranslation();
   const [name, setName] = useState(initialName);
   const settledRef = useRef(false);
+  const rowInsets = useTreeRowInsets();
+  const rowStyle = useMemo(
+    () => [workspaceTreeRowStyles.row, treeRowEdgePadding(depth, rowInsets)],
+    [depth, rowInsets],
+  );
 
   const commit = useCallback(() => {
     if (settledRef.current) {
@@ -270,8 +286,8 @@ function EntryNameInputRow({
   );
 
   return (
-    <View style={[workspaceTreeRowStyles.row, { paddingLeft: treeRowPaddingLeft(depth) }]}>
-      <TreeIndentGuides depth={depth} />
+    <View style={rowStyle}>
+      <TreeIndentGuides depth={depth} inset={rowInsets.left} />
       <View style={styles.entryInfo} testID="file-explorer-draft-row">
         <View style={styles.entryIcon}>
           {kind === "directory" ? (
@@ -374,13 +390,14 @@ function TreeRowItem({
     [entry],
   );
 
+  const rowInsets = useTreeRowInsets();
   const pressableStyle = useCallback(
     ({ hovered, pressed }: PressableStateCallbackType & { hovered?: boolean }) => [
       workspaceTreeRowStyles.row,
-      { paddingLeft: treeRowPaddingLeft(depth) },
+      treeRowEdgePadding(depth, rowInsets),
       (Boolean(hovered) || pressed || isSelected || isDropTarget) && workspaceTreeRowStyles.active,
     ],
-    [depth, isDropTarget, isSelected],
+    [depth, isDropTarget, isSelected, rowInsets],
   );
 
   const handleCopy = useCallback(() => {
@@ -455,7 +472,7 @@ function TreeRowItem({
         dataSet={dropDataSet}
         testID={testID}
       >
-        <TreeIndentGuides depth={depth} />
+        <TreeIndentGuides depth={depth} inset={rowInsets.left} />
         <View ref={dragSourceRef} style={styles.entryInfo}>
           <View style={styles.entryIcon}>
             <EntryIcon entry={entry} loading={loading} isExpanded={isExpanded} isMatch={isMatch} />
@@ -1508,10 +1525,8 @@ function FileExplorerPaneContent(props: FileExplorerPaneContentProps) {
   return (
     <View style={[styles.treePane, styles.treePaneFill]}>
       <PaneContentToolbar
-        style={[
-          styles.paneHeader,
-          { paddingRight: paneContentToolbarTrailingPadding(isCompact, "glyph") },
-        ]}
+        style={styles.paneHeader}
+        paddingRight={paneContentToolbarTrailingPadding(isCompact, "glyph")}
         testID="files-pane-header"
       >
         <Pressable
@@ -1615,9 +1630,11 @@ function FileExplorerPaneContent(props: FileExplorerPaneContentProps) {
           </ToolbarButton>
         </ToolbarControls>
       </PaneContentToolbar>
-      <View {...{ onContextMenu: keepBrowserContextMenu }} style={styles.filterRow}>
-        <FileFilterField key={workspace.key} workspace={workspace} />
-      </View>
+      <RegionPaddedView>
+        <View {...{ onContextMenu: keepBrowserContextMenu }} style={styles.filterRow}>
+          <FileFilterField key={workspace.key} workspace={workspace} />
+        </View>
+      </RegionPaddedView>
       {filterQuery ? (
         <FileFilterResults
           key={workspace.key}

@@ -1,5 +1,5 @@
 import { ComposerEditingScope } from "@/composer/editing-session";
-import React, { useMemo, type ComponentType } from "react";
+import React, { useMemo, type ComponentType, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet } from "react-native-unistyles";
 import invariant from "tiny-invariant";
@@ -10,6 +10,7 @@ import {
   useSwitchDestinationReport,
   type FirstContent,
 } from "@/mobile-panels/switch-cover";
+import { RegionPaddedView } from "@/components/padded-side-insets";
 import {
   createPaneFocusContextValue,
   PaneFocusProvider,
@@ -28,6 +29,8 @@ import type { WorkspaceRef } from "@/workspace/ref";
 export interface WorkspacePaneContentModel {
   key: string;
   Component: ComponentType;
+  /** See `PanelManifest.ownsSideInsets`. */
+  ownsSideInsets: boolean;
   paneContextValue: PaneContextValue;
 }
 
@@ -68,6 +71,7 @@ export function buildWorkspacePaneContentModel({
   return {
     key: `${workspace.key}:${tab.tabId}`,
     Component: registration.component,
+    ownsSideInsets: registration.ownsSideInsets,
     paneContextValue: {
       workspace,
       host,
@@ -199,7 +203,13 @@ export function WorkspacePaneContent({
               onError={logPanelRenderError}
               renderError={renderPanelError}
             >
-              <Component key={key} />
+              {content.ownsSideInsets ? (
+                <Component key={key} />
+              ) : (
+                <HostPaddedPanel>
+                  <Component key={key} />
+                </HostPaddedPanel>
+              )}
             </RenderErrorBoundary>
           </ComposerEditingScope>
         </PaneFocusProvider>
@@ -208,8 +218,17 @@ export function WorkspacePaneContent({
   );
 }
 
+/**
+ * Pads a panel that does not handle the side safe-area insets itself, so its controls stay clear
+ * of them wherever the pane sits: the column, the explorer or a sheet. The panel sees no insets.
+ */
+function HostPaddedPanel({ children }: { children: ReactNode }) {
+  return <RegionPaddedView style={styles.hostPaddedPanel}>{children}</RegionPaddedView>;
+}
+
 const styles = StyleSheet.create((theme) => ({
   renderError: {
     padding: theme.spacing[4],
   },
+  hostPaddedPanel: { flex: 1, minWidth: 0, minHeight: 0 },
 }));

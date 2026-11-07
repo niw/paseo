@@ -14,7 +14,7 @@ import {
   type ViewProps,
 } from "react-native";
 import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
-import { TopBandContext, WindowInsetsContext, WindowLayoutContext } from "@/window-layout/context";
+import { WindowInsetsContext, WindowLayoutContext } from "@/window-layout/context";
 import type { NativeWindowGeometryEvent } from "./types";
 import {
   CompactViewportContext,
@@ -58,13 +58,11 @@ function FallbackNativeViewportProvider({ children }: { children: ReactNode }) {
   return (
     <ViewportContext.Provider value={snapshot}>
       <CompactViewportContext.Provider value={isCompact}>
-        <TopBandContext.Provider value={null}>
-          <WindowLayoutContext.Provider value={null}>
-            <WindowInsetsContext.Provider value={snapshot.safeArea}>
-              {children}
-            </WindowInsetsContext.Provider>
-          </WindowLayoutContext.Provider>
-        </TopBandContext.Provider>
+        <WindowLayoutContext.Provider value={null}>
+          <WindowInsetsContext.Provider value={snapshot.safeArea}>
+            {children}
+          </WindowInsetsContext.Provider>
+        </WindowLayoutContext.Provider>
       </CompactViewportContext.Provider>
     </ViewportContext.Provider>
   );
@@ -152,13 +150,11 @@ function AtomicNativeViewportProvider({
       <ViewportContext.Provider value={resolved.snapshot}>
         <CompactViewportContext.Provider value={isCompact}>
           <WindowLayoutContext.Provider value={resolved.windowLayout}>
-            <TopBandContext.Provider value={resolved.snapshot.topBand}>
-              <WindowInsetsContext.Provider value={resolved.snapshot.safeArea}>
-                <SafeAreaInsetsContext.Provider value={resolved.snapshot.safeArea}>
-                  {children}
-                </SafeAreaInsetsContext.Provider>
-              </WindowInsetsContext.Provider>
-            </TopBandContext.Provider>
+            <WindowInsetsContext.Provider value={resolved.snapshot.safeArea}>
+              <SafeAreaInsetsContext.Provider value={resolved.snapshot.safeArea}>
+                {children}
+              </SafeAreaInsetsContext.Provider>
+            </WindowInsetsContext.Provider>
           </WindowLayoutContext.Provider>
         </CompactViewportContext.Provider>
       </ViewportContext.Provider>

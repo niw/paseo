@@ -22,6 +22,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { scheduleOnRN } from "react-native-worklets";
+import { usePaddedSideInsets } from "@/components/padded-side-insets";
 import { ProjectStatusIndicator } from "@/components/sidebar/project-leading-visual";
 import {
   FLOATING_CHROME_BORDER_WIDTH,
@@ -114,7 +115,9 @@ export function FloatingPlusLauncher({
   const panelGestures = useMobilePanelGestureRefs();
   const glyphSize = useIconButtonChromeGlyphSize("floating", true);
 
-  const containerWidth = leadingWidth > 0 ? Math.min(viewportWidth, leadingWidth) : viewportWidth;
+  const paddedInsets = usePaddedSideInsets();
+  const regionWidth = leadingWidth > 0 ? Math.min(viewportWidth, leadingWidth) : viewportWidth;
+  const containerWidth = regionWidth - paddedInsets.left - paddedInsets.right;
   const maxPillWidth = Math.max(FLOATING_CONTROL_SIZE, containerWidth - 2 * FLOATING_RAIL);
   const hostBadgeMaxWidth = Math.max(72, Math.round(maxPillWidth * 0.45));
 

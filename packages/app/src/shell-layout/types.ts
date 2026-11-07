@@ -1,17 +1,11 @@
 import type { EdgeInsets } from "react-native-safe-area-context";
-import type {
-  DesktopDivisionLayout,
-  TopBand,
-  WindowLayout,
-  WindowLayoutRect,
-} from "@/window-layout/model";
+import type { DesktopDivisionLayout, WindowLayout, WindowLayoutRect } from "@/window-layout/model";
 
 /** Primitive 1: Single atomic snapshot of the physical window. One clock per platform. */
 export interface ViewportSnapshot {
   readonly width: number;
   readonly height: number;
   readonly safeArea: Readonly<EdgeInsets>;
-  readonly topBand: TopBand | null;
   readonly divisions: readonly WindowLayoutRect[];
   readonly verticalBarEdge: "none" | "leading" | "trailing";
   readonly verticalBar: WindowLayoutRect | null;
@@ -64,8 +58,6 @@ export interface ShellIntent {
   readonly leadingMounted?: boolean;
   /** Optional pointer-capability override for pure solver tests. */
   readonly touchPrimaryPointer?: boolean;
-  /** True when the host surface consumes the top safe area while sidebars can dock. */
-  readonly consumesWideTopInset?: boolean;
 }
 
 export interface RegionGeometry {

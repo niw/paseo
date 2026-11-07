@@ -1,8 +1,9 @@
 import { useCallback, useMemo, useState } from "react";
+import { useTopChromeInsets } from "@/utils/desktop-window";
 import { Gesture } from "react-native-gesture-handler";
 import { useSharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import { HEADER_TOP_PADDING_MOBILE } from "@/constants/layout";
+import { HEADER_INNER_HEIGHT, HEADER_TOP_PADDING_MOBILE } from "@/constants/layout";
 import { SidebarResizeHandle } from "@/components/sidebar-resize-handle";
 import {
   SIDEBAR_RESIZE_ACTIVATION_OFFSET,
@@ -33,6 +34,11 @@ export function useExplorerGeometry({
   onResize,
 }: ExplorerGeometryInput): ExplorerGeometry {
   const dragWidth = useSharedValue(width);
+  // The panel's top row is its tab row: it shares a shareable top band and clears the corners.
+  const overlayTopPadding = overlay ? HEADER_TOP_PADDING_MOBILE : 0;
+  const topChrome = useTopChromeInsets(HEADER_INNER_HEIGHT + overlayTopPadding);
+  // The docked panel is as wide as its stored width plus the right edge's inset.
+  const dockInset = overlay ? 0 : insets.right;
   const startWidth = useSharedValue(width);
   const [resizePressed, setResizePressed] = useState(false);
   const [resizeSession, setResizeSession] = useState<ResizeSession | null>(null);
@@ -58,11 +64,11 @@ export function useExplorerGeometry({
   const commitResize = useCallback(
     ({ nextWidth, success }: { nextWidth: number; success: boolean }) => {
       if (success && nextWidth !== width) {
-        onResize(nextWidth);
+        onResize(nextWidth - dockInset);
       }
       setResizeSession(null);
     },
-    [onResize, width],
+    [dockInset, onResize, width],
   );
 
   const finalizeResize = useCallback(() => {
@@ -86,11 +92,12 @@ export function useExplorerGeometry({
           scheduleOnRN(startResize, { baseWidth: width, baseContainerWidth: containerWidth });
         })
         .onUpdate((event) => {
-          dragWidth.value = resolveExplorerSidebarWidth({
-            requestedWidth: startWidth.value - event.translationX,
-            containerWidth,
-            minWidth,
-          });
+          dragWidth.value =
+            resolveExplorerSidebarWidth({
+              requestedWidth: startWidth.value - event.translationX - dockInset,
+              containerWidth,
+              minWidth,
+            }) + dockInset;
         })
         .onEnd((_event, success) => {
           scheduleOnRN(commitResize, { nextWidth: dragWidth.value, success });
@@ -101,6 +108,7 @@ export function useExplorerGeometry({
     [
       commitResize,
       containerWidth,
+      dockInset,
       dragWidth,
       finalizeResize,
       markResizePressed,
@@ -117,9 +125,7 @@ export function useExplorerGeometry({
     dragging: isDragging,
     dragWidth,
     panelStyle: {
-      paddingTop: insets.top + (overlay ? HEADER_TOP_PADDING_MOBILE : 0),
-      paddingLeft: overlay ? insets.left : 0,
-      paddingRight: overlay ? insets.right : 0,
+      paddingTop: topChrome.paddingTop + overlayTopPadding,
     },
     resizeHandle: (
       <SidebarResizeHandle

@@ -30,7 +30,6 @@ export function ViewportProvider({ children }: { children: ReactNode }) {
         chromeObstruction: resolveWindowChromeObstruction({
           mode: chrome.mode,
           isFullscreen: chrome.isFullscreen,
-          topBand: null,
         }),
         zeroTopInset: true,
       }),

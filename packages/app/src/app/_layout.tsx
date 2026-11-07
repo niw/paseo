@@ -38,7 +38,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { AppState, View } from "react-native";
+import { AppState, type StyleProp, View, type ViewStyle } from "react-native";
 import { GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { StyleSheet, useUnistyles } from "react-native-unistyles";
@@ -55,6 +55,11 @@ import { pluginRegistry } from "@/plugins/registry";
 import { AddProjectFlowHost } from "@/components/add-project-flow-host";
 import { WorktreeSetupCalloutSource } from "@/components/worktree-setup-callout-source";
 import { DownloadToast } from "@/components/download-toast";
+import {
+  HorizontalSafeAreaRegion,
+  type HorizontalSafeAreaEdges,
+  TopBandProvider,
+} from "@/components/safe-area-edges";
 import { QuittingOverlay } from "@/components/quitting-overlay";
 import { KeyboardShortcutsDialog } from "@/components/keyboard-shortcuts-dialog";
 import { ChangelogHost } from "@/changelog";
@@ -159,6 +164,7 @@ import {
   WindowChromeProvider,
   WindowChromeRegion,
   WindowChromeSafeArea,
+  type WindowChromeCorners,
 } from "@/utils/desktop-window";
 import {
   buildNewWorkspaceRoute,
@@ -388,6 +394,8 @@ export function useHostRuntimeBootstrapState(): HostRuntimeBootstrapState {
 
 const rowStyle = { flex: 1, flexDirection: "row" } as const;
 const flexStyle = { flex: 1 } as const;
+const DOCKED_SIDEBAR_SAFE_AREA_EDGES = { left: true, right: false } as const;
+const OVERLAY_SAFE_AREA_EDGES = { left: true, right: true } as const;
 const MOBILE_WEB_GESTURE_TOUCH_ACTION = isWeb ? "auto" : "pan-y";
 
 interface AppContainerProps {
@@ -432,7 +440,6 @@ function AppShellLayoutProvider({
       hasTopLeftWindowControls,
       leadingUsageItemShown,
       leadingMounted: hasMountedSidebar,
-      consumesWideTopInset: isWeb,
     }),
     [
       chromeEnabled,
@@ -516,10 +523,21 @@ function AppContainer({ children, chromeEnabled: chromeEnabledOverride }: AppCon
   if (isWeb) {
     themedSidebarChrome = <AppearanceStyleBoundary>{sidebarChrome}</AppearanceStyleBoundary>;
   }
+  // The row draws edge to edge. The sidebar and the content each take the horizontal safe-area
+  // inset of the window edge they touch and keep their own controls inside it.
+  const contentSafeAreaEdges = useMemo(
+    () => ({ left: isCompactLayout || !desktopSidebarVisible, right: true }),
+    [desktopSidebarVisible, isCompactLayout],
+  );
+  // An overlay sidebar covers the whole window, so it takes both side insets.
+  const leadingSafeAreaEdges =
+    sidebarPresentation === "dock" ? DOCKED_SIDEBAR_SAFE_AREA_EDGES : OVERLAY_SAFE_AREA_EDGES;
   const workspaceChrome = (
-    <WindowLayoutSurface compact={isCompactLayout} style={rowStyle}>
+    <WindowLayoutSurface style={rowStyle}>
       <RegionSlot geometry={layout.leading} testID="leading-region-slot">
-        <WindowChromeRegion corners={sidebarCorners}>{themedSidebarChrome}</WindowChromeRegion>
+        <WindowRegion corners={sidebarCorners} edges={leadingSafeAreaEdges}>
+          {themedSidebarChrome}
+        </WindowRegion>
       </RegionSlot>
       <WindowLayoutDivisionGap
         layout={divisionLayout}
@@ -527,9 +545,9 @@ function AppContainer({ children, chromeEnabled: chromeEnabledOverride }: AppCon
         compact={isCompactLayout}
       />
       <WorkspaceExplorerOpenGesture enabled={chromeEnabled && isCompactLayout}>
-        <WindowChromeRegion corners={contentCorners}>
+        <WindowRegion corners={contentCorners} edges={contentSafeAreaEdges} style={flexStyle}>
           <WorkspaceSwitchDeck>{children}</WorkspaceSwitchDeck>
-        </WindowChromeRegion>
+        </WindowRegion>
       </WorkspaceExplorerOpenGesture>
     </WindowLayoutSurface>
   );
@@ -602,6 +620,27 @@ function AppContainer({ children, chromeEnabled: chromeEnabledOverride }: AppCon
     >
       <SheetHostScope enabled={isCompactLayout}>{surface}</SheetHostScope>
     </AppContainerLifetime>
+  );
+}
+
+/** A region of the window row: the window-chrome corners it owns and the side insets it takes. */
+function WindowRegion({
+  corners,
+  edges,
+  style,
+  children,
+}: {
+  corners: WindowChromeCorners;
+  edges: HorizontalSafeAreaEdges;
+  style?: StyleProp<ViewStyle>;
+  children: ReactNode;
+}) {
+  return (
+    <WindowChromeRegion corners={corners}>
+      <HorizontalSafeAreaRegion edges={edges} style={style}>
+        {children}
+      </HorizontalSafeAreaRegion>
+    </WindowChromeRegion>
   );
 }
 
@@ -945,13 +984,15 @@ function RootProviders({ children }: { children: ReactNode }) {
   return (
     <CoreActionsProvider orderOwners={pluginActionOwnerOrder}>
       <ViewportProvider>
-        <WindowChromeProvider>
-          <KeyboardProvider>
-            <KeyboardShiftProvider>
-              <RootOverlayProviders>{children}</RootOverlayProviders>
-            </KeyboardShiftProvider>
-          </KeyboardProvider>
-        </WindowChromeProvider>
+        <TopBandProvider>
+          <WindowChromeProvider>
+            <KeyboardProvider>
+              <KeyboardShiftProvider>
+                <RootOverlayProviders>{children}</RootOverlayProviders>
+              </KeyboardShiftProvider>
+            </KeyboardProvider>
+          </WindowChromeProvider>
+        </TopBandProvider>
       </ViewportProvider>
     </CoreActionsProvider>
   );

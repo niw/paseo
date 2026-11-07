@@ -27,6 +27,7 @@ import { useIsDefaultSidebarViewShown } from "@/plugins/sidebar-view";
 import { useViewportSnapshot } from "@/shell-layout/viewport-context";
 import { shownSidebarItems, useSidebarArrangement, type PluginSidebarNavItem } from "@/sidebar-nav";
 import { UsageSidebarItem, UsageSidebarRoot, useUsageInSidebar } from "@/usage";
+import { useWindowChromeCornerInsets } from "@/utils/desktop-window";
 import {
   PhoneFloatingControls,
   phoneFloatingControlsInsets,
@@ -70,14 +71,9 @@ export const PhoneSidebarChrome = memo(function PhoneSidebarChrome({
   const listTop = useMemo(
     () =>
       enabled ? (
-        <PhoneListTopView
-          plugins={plugins}
-          showCloseButton={showCloseButton}
-          rightInset={safeArea.right}
-          actions={actions}
-        />
+        <PhoneListTopView plugins={plugins} showCloseButton={showCloseButton} actions={actions} />
       ) : undefined,
-    [actions, enabled, plugins, safeArea.right, showCloseButton],
+    [actions, enabled, plugins, showCloseButton],
   );
   return (
     <UsageSidebarRoot>
@@ -157,12 +153,10 @@ function PhoneHostsButton({
 export const PhoneListTopView = memo(function PhoneListTopView({
   plugins,
   showCloseButton = false,
-  rightInset,
   actions,
 }: {
   plugins: readonly PluginSidebarNavItem[];
   showCloseButton?: boolean;
-  rightInset: number;
   actions: PhoneMoreActions;
 }) {
   const { t } = useTranslation();
@@ -170,10 +164,11 @@ export const PhoneListTopView = memo(function PhoneListTopView({
   const showDisplayMenu = useIsDefaultSidebarViewShown();
   const { inSidebar: showUsage } = useUsageInSidebar();
   const hasPlugins = plugins.length > 0;
+  const cornerInsets = useWindowChromeCornerInsets();
   return (
     <View>
       <View style={styles.leadingLine}>
-        <View style={styles.closeLine(rightInset)}>
+        <View style={styles.closeLine(cornerInsets.left, cornerInsets.right)}>
           <View style={styles.logoSlot} aria-hidden testID="sidebar-phone-logo">
             <PaseoLockup height={LOCKUP_HEIGHT} />
           </View>
@@ -221,14 +216,15 @@ const styles = StyleSheet.create((theme) => ({
     paddingTop: theme.spacing[2],
     marginBottom: leadingLineGap(TOP_LINE_HEIGHT, iconSizeFor("md")),
   },
-  closeLine: (rightInset: number) => ({
+  // The line's ends move in past what covers the window's top corners.
+  closeLine: (cornerLeft: number, cornerRight: number) => ({
     height: TOP_LINE_HEIGHT,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: theme.spacing[2],
-    paddingLeft: theme.spacing[4],
-    paddingRight: FLOATING_RAIL + rightInset,
+    paddingLeft: theme.spacing[4] + cornerLeft,
+    paddingRight: FLOATING_RAIL + cornerRight,
   }),
   logoSlot: {
     // Optical: pulls the 22pt lockup left so the butterfly's visible ink sits on the 16pt rail.

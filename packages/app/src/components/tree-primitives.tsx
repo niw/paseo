@@ -1,4 +1,6 @@
+import { useMemo } from "react";
 import { View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
 import { SPACING, type Theme } from "@/styles/theme";
@@ -29,18 +31,24 @@ export function treeRowPaddingLeft(depth: number): number {
 
 const INDENT_GUIDE_WIDTH = 1;
 
-/** Left edge of each guide on a row at `depth`: one per ancestor, centred under its chevron. */
-export function treeIndentGuideOffsets(depth: number): number[] {
+/**
+ * Left edge of each guide on a row at `depth`: one per ancestor, centred under its chevron.
+ * `inset` is the side inset the row adds to its padding; see `useTreeRowInsets`.
+ */
+export function treeIndentGuideOffsets(depth: number, inset = 0): number[] {
   const chevronCenter = (WORKSPACE_TREE_ICON_SIZE - INDENT_GUIDE_WIDTH) / 2;
-  return Array.from({ length: depth }, (_, level) => treeRowPaddingLeft(level) + chevronCenter);
+  return Array.from(
+    { length: depth },
+    (_, level) => treeRowPaddingLeft(level) + inset + chevronCenter,
+  );
 }
 
 /**
  * The ancestor lines of a tree row. Render it first inside the element that paints the row's
  * hover and selection fill, so the lines span the row and stay above the fill.
  */
-export function TreeIndentGuides({ depth }: { depth: number }) {
-  return treeIndentGuideOffsets(depth).map((left) => (
+export function TreeIndentGuides({ depth, inset = 0 }: { depth: number; inset?: number }) {
+  return treeIndentGuideOffsets(depth, inset).map((left) => (
     <View
       key={left}
       pointerEvents="none"
@@ -48,6 +56,16 @@ export function TreeIndentGuides({ depth }: { depth: number }) {
       testID="tree-indent-guide"
     />
   ));
+}
+
+/**
+ * The side insets a tree row adds to its padding. A tree list runs to its region's edges, so its
+ * row highlights do too, and each row keeps its content inside the insets of the window edges the
+ * region touches. Inside a surface that pads its own insets, like a sheet, there are none left.
+ */
+export function useTreeRowInsets(): { left: number; right: number } {
+  const { left, right } = useSafeAreaInsets();
+  return useMemo(() => ({ left, right }), [left, right]);
 }
 
 const foregroundExtraMutedIconColorMapping = (theme: Theme) => ({

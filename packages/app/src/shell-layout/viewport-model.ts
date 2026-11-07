@@ -1,8 +1,6 @@
 import type { EdgeInsets } from "react-native-safe-area-context";
 import {
   resolveSafeAreaInsets,
-  resolveTopBand,
-  type TopBand,
   type WindowLayout,
   type WindowLayoutRect,
 } from "@/window-layout/model";
@@ -58,7 +56,6 @@ export function buildViewportSnapshotFromNative(input: {
         width: fallbackWindow.width,
         height: fallbackWindow.height,
         safeArea: fallbackInsets,
-        topBand: null,
         divisions: EMPTY_RECTS,
         verticalBarEdge: "none",
         verticalBar: null,
@@ -71,7 +68,6 @@ export function buildViewportSnapshotFromNative(input: {
 
   const systemInsets = nativeEvent.safeAreaInsets ?? fallbackInsets;
   const resolvedInsets = resolveSafeAreaInsets(systemInsets, nativeEvent);
-  const topBand = resolveTopBand(systemInsets.top, nativeEvent);
   const fontScale =
     typeof nativeEvent.fontScale === "number" && nativeEvent.fontScale > 0
       ? nativeEvent.fontScale
@@ -83,7 +79,6 @@ export function buildViewportSnapshotFromNative(input: {
       width: nativeEvent.bounds.width,
       height: nativeEvent.bounds.height,
       safeArea: resolvedInsets,
-      topBand,
       divisions: nativeEvent.divisions,
       verticalBarEdge: nativeEvent.verticalBarEdge,
       verticalBar: nativeEvent.verticalBar,
@@ -136,7 +131,6 @@ export function buildViewportSnapshotFromWeb(input: {
     width: input.width,
     height: input.height,
     safeArea,
-    topBand: null,
     divisions: EMPTY_RECTS,
     verticalBarEdge: "none",
     verticalBar: null,
@@ -167,22 +161,11 @@ function areRectArraysEqual(
   return true;
 }
 
-function areTopBandsEqual(a: TopBand | null, b: TopBand | null): boolean {
-  if (a === b) return true;
-  if (!a || !b) return false;
-  if (a.top !== b.top) return false;
-  if (a.trailingObstruction === b.trailingObstruction) return true;
-  if (!a.trailingObstruction || !b.trailingObstruction) return false;
-  return (
-    a.trailingObstruction.width === b.trailingObstruction.width &&
-    a.trailingObstruction.height === b.trailingObstruction.height
-  );
-}
-
 function areNativeBarsEqual(a: NativeWindowGeometryEvent, b: NativeWindowGeometryEvent): boolean {
   if (a.verticalBarEdge !== b.verticalBarEdge) return false;
   if (!areRectsEqual(a.verticalBar, b.verticalBar)) return false;
   if ((a.bottomClearance ?? null) !== (b.bottomClearance ?? null)) return false;
+  if (!areRectsEqual(a.statusBar ?? null, b.statusBar ?? null)) return false;
   return areRectsEqual(a.topBar ?? null, b.topBar ?? null);
 }
 
@@ -217,7 +200,6 @@ export function areViewportSnapshotsEqual(a: ViewportSnapshot, b: ViewportSnapsh
     a.fontScale === b.fontScale &&
     a.verticalBarEdge === b.verticalBarEdge &&
     areInsetsEqual(a.safeArea, b.safeArea) &&
-    areTopBandsEqual(a.topBand, b.topBand) &&
     areRectsEqual(a.verticalBar, b.verticalBar) &&
     areRectArraysEqual(a.divisions, b.divisions) &&
     areRectArraysEqual(a.occlusions, b.occlusions)

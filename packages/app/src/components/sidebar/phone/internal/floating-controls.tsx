@@ -1,9 +1,10 @@
 import Settings from "lucide-react-native/icons/settings";
-import { memo, useCallback, type ReactNode } from "react";
+import { memo, useCallback, useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { View, type ViewStyle } from "react-native";
 import Animated, { type AnimatedStyle } from "react-native-reanimated";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
+import { usePaddedSideInsets } from "@/components/padded-side-insets";
 import { useOpenNewWorkspace } from "@/components/sidebar/sidebar-nav-rows";
 import type { SidebarListBottomInsets } from "@/components/sidebar/sidebar-list-scroll";
 import {
@@ -46,7 +47,8 @@ const ThemedSettings = withUnistyles(Settings);
 
 /**
  * Search, Settings and More in a capsule on the left, New workspace as a plus button on the right, floating
- * over the list. Rows scroll behind all of it.
+ * over the list. Rows scroll behind all of it. The controls stay inside the side insets the sidebar
+ * padded its rows by: as an absolute layer they would otherwise ignore that padding.
  */
 export const PhoneFloatingControls = memo(function PhoneFloatingControls({
   more,
@@ -68,6 +70,11 @@ export const PhoneFloatingControls = memo(function PhoneFloatingControls({
   const capsuleButtonStyle = useIconButtonChromeStyle({ size: "floating", compact: true });
   const capsuleHitSlop = iconButtonChromeHitSlop("floating");
   const glyphSize = useIconButtonChromeGlyphSize("floating", true);
+  const paddedInsets = usePaddedSideInsets();
+  const overlayStyle = useMemo(
+    () => [styles.overlay, { left: paddedInsets.left, right: paddedInsets.right }],
+    [paddedInsets.left, paddedInsets.right],
+  );
   const renderFloatingBar = useCallback(
     (plusButton: ReactNode, peerDimStyle: AnimatedStyle<ViewStyle>) => (
       <FloatingBar
@@ -126,7 +133,7 @@ export const PhoneFloatingControls = memo(function PhoneFloatingControls({
   );
 
   return (
-    <View style={styles.overlay} pointerEvents="box-none" testID="sidebar-floating-controls">
+    <View style={overlayStyle} pointerEvents="box-none" testID="sidebar-floating-controls">
       <FloatingPlusLauncher
         bottomSafeArea={bottomSafeArea}
         accessibilityLabel={t(builtinSidebarNavLabelKey("new-workspace"))}

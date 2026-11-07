@@ -15,7 +15,6 @@ import {
   useSafeAreaInsets,
   type EdgeInsets,
 } from "react-native-safe-area-context";
-import { isWeb } from "@/constants/platform";
 import {
   DEFAULT_SIDEBAR_WIDTH,
   usePanelStore,
@@ -118,7 +117,6 @@ const DEFAULT_FALLBACK_INTENT: ShellIntent = {
   floatingHeaderEligible: false,
   hasTopLeftWindowControls: false,
   leadingUsageItemShown: false,
-  consumesWideTopInset: isWeb,
 };
 
 export function mobilePanelTargetToShellOverlay(target: MobilePanelView): ActiveShellOverlay {
