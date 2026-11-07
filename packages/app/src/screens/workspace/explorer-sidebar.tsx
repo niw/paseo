@@ -121,40 +121,41 @@ export function ExplorerSidebarDock({
 
   return (
     <RetainedPanel active>
-      <WindowChromeRegion corners="top-right">
-        <View style={styles.dock} testID="workspace-explorer-sidebar">
-          <ExplorerTabRail headerAction={headerAction}>
-            <WorkspaceDesktopTabsRow
-              host="explorer"
-              launchPurpose="supporting"
-              isFocused={isWorkspaceFocused}
-              ownsKeyboardShortcuts={false}
-              setHoveredCloseTabKey={setHoveredCloseTabKey}
-              onCopyResumeCommand={onCopyResumeCommand}
-              onCopyAgentId={onCopyAgentId}
-              onCopyTerminalId={onCopyTerminalId}
-              onReloadAgent={onReloadAgent}
-              onRenameTab={onRenameTab}
-              onCloseTabsToLeft={handleCloseTabsToLeft}
-              onCloseTabsToRight={handleCloseTabsToRight}
-              onCloseOtherTabs={handleCloseOtherTabs}
-              focusModeEnabled={false}
-              onExitFocusMode={onExitFocusMode}
-              externalDndContext={externalDndContext}
-              paneId={pane.id}
-              tabs={tabItems}
-              normalizedServerId={normalizedServerId}
-              normalizedWorkspaceId={normalizedWorkspaceId}
-              activeDragTabId={activeDragTabId}
-              tabDropPreviewIndex={
-                tabDropPreview?.paneId === pane.id ? tabDropPreview.indicatorIndex : null
-              }
-              onNavigateTab={handleSelectTab}
-              onCloseTab={onCloseTab}
-              onCreateNewTab={onCreateNewTab}
-              onReorderTabs={handleReorderTabs}
-            />
-          </ExplorerTabRail>
+      <View style={styles.dock} testID="workspace-explorer-sidebar">
+        <ExplorerTabRail headerAction={headerAction}>
+          <WorkspaceDesktopTabsRow
+            host="explorer"
+            launchPurpose="supporting"
+            isFocused={isWorkspaceFocused}
+            ownsKeyboardShortcuts={false}
+            setHoveredCloseTabKey={setHoveredCloseTabKey}
+            onCopyResumeCommand={onCopyResumeCommand}
+            onCopyAgentId={onCopyAgentId}
+            onCopyTerminalId={onCopyTerminalId}
+            onReloadAgent={onReloadAgent}
+            onRenameTab={onRenameTab}
+            onCloseTabsToLeft={handleCloseTabsToLeft}
+            onCloseTabsToRight={handleCloseTabsToRight}
+            onCloseOtherTabs={handleCloseOtherTabs}
+            focusModeEnabled={false}
+            onExitFocusMode={onExitFocusMode}
+            externalDndContext={externalDndContext}
+            paneId={pane.id}
+            tabs={tabItems}
+            normalizedServerId={normalizedServerId}
+            normalizedWorkspaceId={normalizedWorkspaceId}
+            activeDragTabId={activeDragTabId}
+            tabDropPreviewIndex={
+              tabDropPreview?.paneId === pane.id ? tabDropPreview.indicatorIndex : null
+            }
+            onNavigateTab={handleSelectTab}
+            onCloseTab={onCloseTab}
+            onCreateNewTab={onCreateNewTab}
+            onReorderTabs={handleReorderTabs}
+          />
+        </ExplorerTabRail>
+        {/* The tab rail is the panel's top row; the panes under it own no window corner. */}
+        <WindowChromeRegion corners="none">
           <View style={styles.content}>
             <WorkspacePanelHost
               paneId={pane.id}
@@ -167,8 +168,8 @@ export function ExplorerSidebarDock({
               buildPaneContentModel={buildPaneContentModel}
             />
           </View>
-        </View>
-      </WindowChromeRegion>
+        </WindowChromeRegion>
+      </View>
     </RetainedPanel>
   );
 }
@@ -193,10 +194,14 @@ function ExplorerTabRail({
         paddingLeftExtra={insets.left}
         paddingRightExtra={insets.right}
       >
-        <ConsumeSideInsets>
-          <View style={styles.tabRow}>{children}</View>
-          {headerAction ? <View style={styles.headerAction}>{headerAction}</View> : null}
-        </ConsumeSideInsets>
+        {/* The rail moves its ends in past the window's top corners, so the tab row inside it
+            does not. */}
+        <WindowChromeRegion corners="none">
+          <ConsumeSideInsets>
+            <View style={styles.tabRow}>{children}</View>
+            {headerAction ? <View style={styles.headerAction}>{headerAction}</View> : null}
+          </ConsumeSideInsets>
+        </WindowChromeRegion>
         <View pointerEvents="none" style={styles.tabRailDivider} />
       </WindowChromeSafeArea>
     </TitlebarDragSurface>
