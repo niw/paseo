@@ -49,6 +49,7 @@ import { pluginRegistry } from "@/plugins/registry";
 import { AddProjectFlowHost } from "@/components/add-project-flow-host";
 import { WorktreeSetupCalloutSource } from "@/components/worktree-setup-callout-source";
 import { DownloadToast } from "@/components/download-toast";
+import { HorizontalSafeAreaRegion, TopBandProvider } from "@/components/safe-area-edges";
 import { QuittingOverlay } from "@/components/quitting-overlay";
 import { KeyboardShortcutsDialog } from "@/components/keyboard-shortcuts-dialog";
 import { ChangelogHost } from "@/changelog";
@@ -374,6 +375,7 @@ export function useHostRuntimeBootstrapState(): HostRuntimeBootstrapState {
 
 const rowStyle = { flex: 1, flexDirection: "row" } as const;
 const flexStyle = { flex: 1 } as const;
+const SIDEBAR_SAFE_AREA_EDGES = { left: true, right: false } as const;
 const MOBILE_WEB_GESTURE_TOUCH_ACTION = isWeb ? "auto" : "pan-y";
 
 interface AppContainerProps {
@@ -486,12 +488,20 @@ function AppContainer({ children, chromeEnabled: chromeEnabledOverride }: AppCon
   if (isWeb) {
     themedSidebarChrome = <AppearanceStyleBoundary>{sidebarChrome}</AppearanceStyleBoundary>;
   }
+  // The row draws edge to edge. The sidebar and the content each take the horizontal safe-area
+  // inset of the window edge they touch and keep their own controls inside it.
+  const contentSafeAreaEdges = useMemo(
+    () => ({ left: isCompactLayout || !desktopSidebarVisible, right: true }),
+    [desktopSidebarVisible, isCompactLayout],
+  );
   const workspaceChrome = (
-    <WindowLayoutSurface compact={isCompactLayout} style={rowStyle}>
+    <WindowLayoutSurface style={rowStyle}>
       <WorkspaceLayoutModePublisher />
       {!isCompactLayout ? (
         <WindowChromeRegion corners={appChromeLayout.sidebarCorners}>
-          {themedSidebarChrome}
+          <HorizontalSafeAreaRegion edges={SIDEBAR_SAFE_AREA_EDGES}>
+            {themedSidebarChrome}
+          </HorizontalSafeAreaRegion>
         </WindowChromeRegion>
       ) : null}
       <WindowLayoutDivisionGap
@@ -503,7 +513,9 @@ function AppContainer({ children, chromeEnabled: chromeEnabledOverride }: AppCon
         <WindowChromeRegion
           corners={isCompactLayout && chromeEnabled ? "both" : appChromeLayout.contentCorners}
         >
-          <View style={flexStyle}>{children}</View>
+          <HorizontalSafeAreaRegion edges={contentSafeAreaEdges} style={flexStyle}>
+            {children}
+          </HorizontalSafeAreaRegion>
         </WindowChromeRegion>
       </WorkspaceExplorerOpenGesture>
     </WindowLayoutSurface>
@@ -1006,13 +1018,15 @@ function RootProviders({ children }: { children: ReactNode }) {
   return (
     <CoreActionsProvider orderOwners={pluginActionOwnerOrder}>
       <WindowLayoutProvider>
-        <WindowChromeProvider>
-          <KeyboardProvider>
-            <KeyboardShiftProvider>
-              <RootOverlayProviders>{children}</RootOverlayProviders>
-            </KeyboardShiftProvider>
-          </KeyboardProvider>
-        </WindowChromeProvider>
+        <TopBandProvider>
+          <WindowChromeProvider>
+            <KeyboardProvider>
+              <KeyboardShiftProvider>
+                <RootOverlayProviders>{children}</RootOverlayProviders>
+              </KeyboardShiftProvider>
+            </KeyboardProvider>
+          </WindowChromeProvider>
+        </TopBandProvider>
       </WindowLayoutProvider>
     </CoreActionsProvider>
   );

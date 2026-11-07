@@ -3,6 +3,7 @@ import CalendarClock from "lucide-react-native/icons/calendar-clock";
 import History from "lucide-react-native/icons/rotate-ccw-clock";
 import Plus from "lucide-react-native/icons/plus";
 import Search from "lucide-react-native/icons/search";
+import { useFullBleedStyle } from "@/components/padded-side-insets";
 import { memo, useCallback, useMemo, useRef, type ComponentType, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { View, type StyleProp, type ViewStyle } from "react-native";
@@ -52,6 +53,8 @@ export function useVisibleSidebarNavItems() {
 export function SidebarNavRows({ style, onBeforeNavigate, firstRowTrailing }: SidebarNavRowsProps) {
   const visibleItems = useVisibleSidebarNavItems();
   const groupRef = useRef<View | null>(null);
+  // The group's bottom rule reaches the sidebar's edges past a side inset; its rows stay inside.
+  const fullBleedStyle = useFullBleedStyle();
 
   if (visibleItems.length === 0 && !firstRowTrailing) return null;
 
@@ -72,7 +75,7 @@ export function SidebarNavRows({ style, onBeforeNavigate, firstRowTrailing }: Si
   });
 
   return (
-    <View ref={groupRef} collapsable={false} style={style}>
+    <View ref={groupRef} collapsable={false} style={[style, fullBleedStyle]}>
       {firstRowTrailing ? (
         <View style={styles.firstRow}>
           <View style={styles.firstRowItem}>{firstRow}</View>

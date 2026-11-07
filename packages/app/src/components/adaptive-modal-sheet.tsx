@@ -1,10 +1,12 @@
 import { ActionScope } from "@/actions";
 import { useOverlayRegistration, type KeyboardInputEvent } from "@/keyboard";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { usePaddedSideInsets } from "@/components/padded-side-insets";
 import type { ComponentProps, ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Keyboard, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { DimensionValue, StyleProp, TextInputProps, ViewProps, ViewStyle } from "react-native";
 import { StyleSheet, useUnistyles, withUnistyles } from "react-native-unistyles";
 import { useIsCompactFormFactor } from "@/constants/layout";
@@ -15,19 +17,28 @@ import {
   type BottomSheetBackgroundProps,
 } from "@gorhom/bottom-sheet";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import Animated from "react-native-reanimated";
+import Animated, {
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import type { LucideIcon } from "lucide-react-native";
 import ArrowLeft from "lucide-react-native/icons/arrow-left";
 import Search from "lucide-react-native/icons/search";
 import X from "lucide-react-native/icons/x";
 import {
   IsolatedBottomSheetModal,
+  type IsolatedBottomSheetModalRef,
+  SheetFullBleedRegion,
   SheetVisibleFrame,
   type ContextBridge,
   useBottomSheetSafeAreaPaddingStyle,
   useIsolatedBottomSheetVisibility,
 } from "@/components/ui/isolated-bottom-sheet-modal";
 import { useRetainedPanelActive } from "@/components/retained-panel";
+import { SPACING } from "@/styles/theme";
 import { ScrollView } from "@/components/ui/scroll-view";
 import { isWeb } from "@/constants/platform";
 import { BottomSafeAreaInset } from "@/components/ui/bottom-safe-area-inset";
@@ -262,6 +273,50 @@ const styles = StyleSheet.create((theme) => ({
 }));
 
 const WEB_EXIT_DURATION_MS = 160;
+const NATIVE_DIALOG_FADE_DURATION_MS = 160;
+const INSTANT_SHEET_ANIMATION = { duration: 0 };
+const NATIVE_DIALOG_LAYER_STYLE = { flex: 1 };
+
+/**
+ * A native dialog rides a bottom sheet so it joins the app's modal stack, but it should fade in
+ * and out like the web dialog, not slide like a sheet. The sheet moves instantly; the dialog fades
+ * in once it is presented and fades out before it is dismissed. Pass `dialogRef` as the sheet's
+ * ref, `animationConfigs` to the sheet and `style` to the dialog's layer.
+ */
+function useFadingDialogSheet(sheetRef: (instance: IsolatedBottomSheetModalRef | null) => void) {
+  const opacity = useSharedValue(0);
+  const dialogRef = useCallback(
+    (instance: IsolatedBottomSheetModalRef | null) => {
+      if (!instance) {
+        sheetRef(null);
+        return;
+      }
+      const dismissNow = () => instance.dismiss();
+      sheetRef({
+        ...instance,
+        present: (...args) => {
+          cancelAnimation(opacity);
+          opacity.value = 0;
+          instance.present(...args);
+          opacity.value = withTiming(1, { duration: NATIVE_DIALOG_FADE_DURATION_MS });
+        },
+        // Reopening before the fade ends cancels it, and the dialog stays.
+        dismiss: () => {
+          opacity.value = withTiming(
+            0,
+            { duration: NATIVE_DIALOG_FADE_DURATION_MS },
+            (finished) => {
+              if (finished) scheduleOnRN(dismissNow);
+            },
+          );
+        },
+      });
+    },
+    [opacity, sheetRef],
+  );
+  const style = useAnimatedStyle(() => ({ opacity: opacity.value }));
+  return { dialogRef, style, animationConfigs: INSTANT_SHEET_ANIMATION };
+}
 const WEB_ENTER_DURATION_MS = 160;
 const WEB_ENTER_ANIMATION_NAME = "paseo-modal-enter";
 
@@ -481,6 +536,20 @@ export function SheetHeaderView({
     () => [styles.title, { color: theme.colors.foreground }],
     [theme.colors.foreground],
   );
+  // The header's rules reach the sheet's edges past its side insets; its controls stay inside.
+  const sheetInsets = usePaddedSideInsets();
+  const headerContainerStyle = useMemo(
+    () => [
+      styles.headerContainer,
+      {
+        marginLeft: -sheetInsets.left,
+        marginRight: -sheetInsets.right,
+        paddingLeft: sheetInsets.left,
+        paddingRight: sheetInsets.right,
+      },
+    ],
+    [sheetInsets.left, sheetInsets.right],
+  );
   const search = header.search;
   const handleSearchChange = useCallback(
     (value: string) => {
@@ -490,7 +559,7 @@ export function SheetHeaderView({
   );
 
   return (
-    <View style={styles.headerContainer} testID={testID}>
+    <View style={headerContainerStyle} testID={testID}>
       <IconButtonChromeProvider value="header-island">
         <View style={styles.headerRow}>
           {header.back ? <SheetHeaderBackButton back={header.back} /> : null}
@@ -539,6 +608,20 @@ export function SheetHeaderView({
 export function InlineHeaderView({ header }: { header: SheetHeader }) {
   const { theme } = useUnistyles();
   const { t } = useTranslation();
+  // The search row's rule reaches the sheet's edges past its side insets.
+  const sheetInsets = usePaddedSideInsets();
+  const searchRowStyle = useMemo(
+    () => [
+      styles.inlineSearchRow,
+      {
+        marginLeft: -sheetInsets.left,
+        marginRight: -sheetInsets.right,
+        paddingLeft: theme.spacing[3] + sheetInsets.left,
+        paddingRight: theme.spacing[3] + sheetInsets.right,
+      },
+    ],
+    [sheetInsets.left, sheetInsets.right, theme.spacing],
+  );
   const hasInlineRow = Boolean(header.back || header.leading || header.actions);
   if (!hasInlineRow && !header.search) return null;
   return (
@@ -556,7 +639,7 @@ export function InlineHeaderView({ header }: { header: SheetHeader }) {
         </IconButtonChromeProvider>
       ) : null}
       {header.search ? (
-        <View style={styles.inlineSearchRow}>
+        <View style={searchRowStyle}>
           <Search size={theme.iconSize.sm} color={theme.colors.foregroundMuted} />
           <EditingTextInput
             ref={header.search.inputRef}
@@ -592,7 +675,22 @@ export function SheetFooter({
   style?: StyleProp<ViewStyle>;
   children: ReactNode;
 }) {
-  return <View style={[styles.footer, style]}>{children}</View>;
+  // The top border reaches the sheet's edges past its side insets; the actions stay inside.
+  const sheetInsets = usePaddedSideInsets();
+  const footerStyle = useMemo(
+    () => [
+      styles.footer,
+      {
+        marginLeft: -sheetInsets.left,
+        marginRight: -sheetInsets.right,
+        paddingLeft: SPACING[SHEET_HORIZONTAL_PADDING_SCALE] + sheetInsets.left,
+        paddingRight: SPACING[SHEET_HORIZONTAL_PADDING_SCALE] + sheetInsets.right,
+      },
+      style,
+    ],
+    [sheetInsets.left, sheetInsets.right, style],
+  );
+  return <View style={footerStyle}>{children}</View>;
 }
 
 export interface AdaptiveModalSheetProps {
@@ -785,6 +883,12 @@ function AdaptiveModalSheetPresentation({
     onClose,
     onBack: handleBack,
   });
+  const fadingDialog = useFadingDialogSheet(sheetRef);
+  // A plain style: Reanimated owns this view's opacity, so no Unistyles style lands on it.
+  const nativeDialogLayerStyle = useMemo(
+    () => [NATIVE_DIALOG_LAYER_STYLE, fadingDialog.style],
+    [fadingDialog.style],
+  );
   const [shouldRenderWeb, setShouldRenderWeb] = useState(visible);
   const [isWebClosing, setIsWebClosing] = useState(false);
   const modalLayer = useGlobalOverlayLayer("modal", visible || shouldRenderWeb);
@@ -934,12 +1038,12 @@ function AdaptiveModalSheetPresentation({
   );
 
   const desktopContent = (
-    <View style={desktopOverlayStyle} testID={testID}>
+    <DialogOverlay style={desktopOverlayStyle} testID={testID}>
       <DismissBackdrop label={t("common.actions.dismiss")} onPress={onClose} />
       <View ref={overlayHandle.ref} style={desktopCardStyle} role="dialog" aria-modal tabIndex={-1}>
         <ActionScope activation={overlayHandle.actionScope}>{cardInner}</ActionScope>
       </View>
-    </View>
+    </DialogOverlay>
   );
 
   // On web, use portal to overlay root for consistent stacking with toasts
@@ -953,7 +1057,8 @@ function AdaptiveModalSheetPresentation({
     // present from their React ancestor's controller, so a root-owned sibling dialog
     // cannot present while that controller already has a dialog open on iOS.
     <IsolatedBottomSheetModal
-      ref={sheetRef}
+      ref={fadingDialog.dialogRef}
+      animationConfigs={fadingDialog.animationConfigs}
       contextBridge={contextBridge}
       snapPoints={NATIVE_DIALOG_SNAP_POINTS}
       index={0}
@@ -970,7 +1075,56 @@ function AdaptiveModalSheetPresentation({
       accessible={false}
       presentation={presentation}
     >
-      <View style={styles.nativeDialogSurface}>{desktopContent}</View>
+      <NativeDialogLayer style={styles.nativeDialogSurface} layerStyle={nativeDialogLayerStyle}>
+        {desktopContent}
+      </NativeDialogLayer>
     </IsolatedBottomSheetModal>
+  );
+}
+
+/** The dialog's dimming reaches the sheet's edges, under the side insets. */
+function NativeDialogLayer({
+  style,
+  layerStyle,
+  children,
+}: {
+  style: StyleProp<ViewStyle>;
+  layerStyle: ComponentProps<typeof Animated.View>["style"];
+  children: ReactNode;
+}) {
+  return (
+    <SheetFullBleedRegion style={style}>
+      <Animated.View style={layerStyle}>{children}</Animated.View>
+    </SheetFullBleedRegion>
+  );
+}
+
+/**
+ * The dimmed layer behind a dialog card. It covers the whole window, side insets included, and
+ * keeps the card inside them. On native it renders at the sheet host, where the insets are read.
+ */
+function DialogOverlay({
+  style,
+  testID,
+  children,
+}: {
+  style: StyleProp<ViewStyle>;
+  testID?: string;
+  children: ReactNode;
+}) {
+  const { left, right } = useSafeAreaInsets();
+  const overlayStyle = useMemo(
+    () => [
+      style,
+      left > 0 || right > 0
+        ? { paddingLeft: SPACING[6] + left, paddingRight: SPACING[6] + right }
+        : null,
+    ],
+    [left, right, style],
+  );
+  return (
+    <View style={overlayStyle} testID={testID}>
+      {children}
+    </View>
   );
 }

@@ -20,11 +20,7 @@ import {
   type PointerEvent,
 } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
-import {
-  BottomSheetScrollView,
-  KEYBOARD_STATUS,
-  useBottomSheetInternal,
-} from "@gorhom/bottom-sheet";
+import { KEYBOARD_STATUS, useBottomSheetInternal } from "@gorhom/bottom-sheet";
 import Animated, {
   useAnimatedReaction,
   useAnimatedStyle,
@@ -41,6 +37,7 @@ import {
 import {
   getBottomSheetVisibleContentHeight,
   IsolatedBottomSheetModal,
+  SheetScrollView,
   useIsolatedBottomSheetVisibility,
   type ContextBridge,
 } from "@/components/ui/isolated-bottom-sheet-modal";
@@ -932,7 +929,7 @@ function MenuSheetScrollView({
     [safeAreaInsets.bottom],
   );
   return (
-    <BottomSheetScrollView
+    <SheetScrollView
       dataSet={dataSet}
       contentContainerStyle={contentStyle}
       keyboardShouldPersistTaps="handled"
@@ -940,7 +937,7 @@ function MenuSheetScrollView({
       testID={testID ? `${testID}-content` : undefined}
     >
       {children}
-    </BottomSheetScrollView>
+    </SheetScrollView>
   );
 }
 

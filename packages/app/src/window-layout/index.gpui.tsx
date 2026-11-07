@@ -2,17 +2,16 @@ import { useMemo, type ReactNode } from "react";
 import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 import { WindowInsetsContext } from "./context";
 
-export { useWindowLayout } from "./context";
+export { useWindowInsets, useWindowLayout } from "./context";
 export { WindowLayoutActions, WindowLayoutActionsHost } from "./actions";
-export { WindowLayoutSurface, WindowLayoutDivisionGap } from "./surface";
-export { useTopBand } from "./context";
+export { WindowLayoutSurface, WindowLayoutDivisionGap, useVerticalBarInsets } from "./surface";
 export { WindowSafeArea, useWindowSafeAreaInsets } from "./window-safe-area";
 export {
   resolveDesktopDivisionLayout,
   resolveWorkspaceActionPlacement,
   resolveWorkspaceBarActions,
 } from "./model";
-export type { DesktopDivisionLayout, TopBand, WindowLayout, WindowLayoutRect } from "./model";
+export type { DesktopDivisionLayout, WindowLayout, WindowLayoutRect } from "./model";
 
 export function WindowLayoutProvider({ children }: { children: ReactNode }) {
   const systemInsets = useSafeAreaInsets();

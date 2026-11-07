@@ -19,6 +19,7 @@ import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import Check from "lucide-react-native/icons/check";
 import CheckCircle from "lucide-react-native/icons/circle-check-big";
 import { EditingTextInput } from "@/components/ui/text-input";
+import { useEdgeBleedStyle } from "@/components/padded-side-insets";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { isWeb } from "@/constants/platform";
@@ -129,7 +130,12 @@ export function MenuSeparator({
   style?: ViewStyle;
   testID?: string;
 }): ReactElement {
-  const separatorStyle = useMemo(() => [styles.separator, style], [style]);
+  // In a sheet the rule runs past the side insets to the sheet's edges.
+  const edgeBleedStyle = useEdgeBleedStyle();
+  const separatorStyle = useMemo(
+    () => [styles.separator, edgeBleedStyle, style],
+    [edgeBleedStyle, style],
+  );
   return <View style={separatorStyle} testID={testID} />;
 }
 
