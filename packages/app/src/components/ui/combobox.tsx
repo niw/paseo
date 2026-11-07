@@ -1,6 +1,7 @@
 import { useOverlayRegistration, type KeyboardInputEvent } from "@/keyboard";
 import { useSettledKeyboardHeight } from "@/keyboard/shift";
 import { Modal } from "@/components/ui/modal";
+import { useFullBleedStyle } from "@/components/padded-side-insets";
 import {
   useCallback,
   useEffect,
@@ -26,11 +27,12 @@ import {
 } from "react-native";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { useWindowSafeAreaInsets } from "@/components/safe-area-edges";
 import type { EditingTextInputHandle } from "@/components/ui/text-input";
 import { StyleSheet, useUnistyles } from "react-native-unistyles";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import { useRetainedPanelActive } from "@/components/retained-panel";
-import { BottomSheetScrollView, type BottomSheetBackgroundProps } from "@gorhom/bottom-sheet";
+import { type BottomSheetBackgroundProps } from "@gorhom/bottom-sheet";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { Check, File, Folder, Search } from "lucide-react-native";
@@ -52,6 +54,7 @@ import type { ComboboxOptionModel } from "./combobox-options";
 import { isWeb } from "@/constants/platform";
 import {
   IsolatedBottomSheetModal,
+  SheetScrollView,
   SheetVisibleFrame,
   useIsolatedBottomSheetVisibility,
 } from "./isolated-bottom-sheet-modal";
@@ -498,6 +501,9 @@ interface DesktopPositionInput {
   windowWidth: number;
   windowHeight: number;
   collisionPadding: number;
+  /** The window's side safe-area insets, added to the collision padding on those sides. */
+  safeAreaLeft: number;
+  safeAreaRight: number;
   floatingTop: number | null;
   floatingLeft: number | null;
   floatingStyles: ReturnType<typeof useFloating>["floatingStyles"];
@@ -554,6 +560,8 @@ function computeDesktopPosition(input: DesktopPositionInput): DesktopPositionRes
     windowWidth,
     windowHeight,
     collisionPadding,
+    safeAreaLeft,
+    safeAreaRight,
     floatingLeft,
     floatingStyles,
     desktopPreventInitialFlash,
@@ -568,8 +576,11 @@ function computeDesktopPosition(input: DesktopPositionInput): DesktopPositionRes
   const clampedMeasuredTopStartLeft =
     useMeasuredTopStartPosition && referenceLeft !== null && desktopContentWidth !== null
       ? Math.max(
-          collisionPadding,
-          Math.min(windowWidth - desktopContentWidth - collisionPadding, referenceLeft),
+          collisionPadding + safeAreaLeft,
+          Math.min(
+            windowWidth - desktopContentWidth - collisionPadding - safeAreaRight,
+            referenceLeft,
+          ),
         )
       : null;
   const measuredTopStartBottom =
@@ -945,6 +956,8 @@ function maybePinDesktopOptionsToBottom(
 interface FloatingMiddlewareInput {
   collisionPadding: number;
   keyboardHeight: number;
+  safeAreaLeft: number;
+  safeAreaRight: number;
   isDesktopAboveSearch: boolean;
   setAvailableSize: FloatingSizeSetters["setAvailableSize"];
   setReferenceWidth: FloatingSizeSetters["setReferenceWidth"];
@@ -960,10 +973,11 @@ function buildFloatingMiddleware(input: FloatingMiddlewareInput) {
   } = input;
   // The native popover's boundary is the window, which the software keyboard covers. The keyboard
   // height changes once the keyboard settles, so this also re-measures an anchor that rides it.
+  // The sides keep the popover clear of a side camera strip as well as the window edges.
   const padding = {
     top: collisionPadding,
-    left: collisionPadding,
-    right: collisionPadding,
+    left: collisionPadding + input.safeAreaLeft,
+    right: collisionPadding + input.safeAreaRight,
     bottom: collisionPadding + keyboardHeight,
   };
   return [
@@ -1142,7 +1156,7 @@ function MobileComboboxSheet(props: MobileBodyProps): ReactElement {
           {props.hasChildren && !props.mobileChildrenScrollEnabled ? (
             body
           ) : (
-            <BottomSheetScrollView
+            <SheetScrollView
               style={styles.mobileSheetBody}
               contentContainerStyle={[
                 styles.comboboxScrollContent,
@@ -1152,7 +1166,7 @@ function MobileComboboxSheet(props: MobileBodyProps): ReactElement {
               showsVerticalScrollIndicator={false}
             >
               {body}
-            </BottomSheetScrollView>
+            </SheetScrollView>
           )}
         </ComboboxSheetFrame>
       </OverlayLayerProvider>
@@ -1165,14 +1179,17 @@ function MobileComboboxSheet(props: MobileBodyProps): ReactElement {
  * bottom inset in lockstep with the keyboard, not the inset left where the combobox was opened.
  */
 function ComboboxSheetFrame({ footer, children }: { footer?: ReactNode; children: ReactNode }) {
+  // The footer's top border reaches the sheet's edges; its content stays inside the side insets.
+  const fullBleedStyle = useFullBleedStyle();
+  const footerStyle = useMemo(() => [styles.footer, fullBleedStyle], [fullBleedStyle]);
   const footerView = useMemo(
     () =>
       footer ? (
-        <View style={styles.footer} dataSet={FOOTER_DATASET}>
+        <View style={footerStyle} dataSet={FOOTER_DATASET}>
           {footer}
         </View>
       ) : undefined,
-    [footer],
+    [footer, footerStyle],
   );
   return (
     <SheetVisibleFrame footer={footerView} safeAreaInset="frame">
@@ -1513,17 +1530,20 @@ export function Combobox({
 
   const collisionPadding = useMemo(computeCollisionPadding, []);
   const keyboardHeight = useSettledKeyboardHeight();
+  const { left: safeAreaLeft, right: safeAreaRight } = useWindowSafeAreaInsets();
 
   const middleware = useMemo(
     () =>
       buildFloatingMiddleware({
         collisionPadding,
         keyboardHeight,
+        safeAreaLeft,
+        safeAreaRight,
         isDesktopAboveSearch,
         setAvailableSize,
         setReferenceWidth,
       }),
-    [collisionPadding, isDesktopAboveSearch, keyboardHeight],
+    [collisionPadding, isDesktopAboveSearch, keyboardHeight, safeAreaLeft, safeAreaRight],
   );
 
   const { refs, floatingStyles, update } = useFloating({
@@ -1569,6 +1589,8 @@ export function Combobox({
     windowWidth,
     windowHeight,
     collisionPadding,
+    safeAreaLeft,
+    safeAreaRight,
     floatingTop,
     floatingLeft,
     floatingStyles,

@@ -15,6 +15,7 @@ import { AdaptiveModalSheet } from "@/components/adaptive-modal-sheet";
 import type { ContextBridge } from "@/components/ui/isolated-bottom-sheet-modal";
 import { ComboboxTrigger } from "@/components/ui/combobox-trigger";
 import { TailEllipsisText } from "@/components/ui/tail-ellipsis-text";
+import { SheetFullBleedView } from "@/components/ui/isolated-bottom-sheet-modal";
 import { useProviderIcon } from "@/components/provider-icons";
 import { ModelBrowser, useModelBrowser } from "@/components/model-browser";
 import { ComposerToolbarGlyph } from "@/composer/agent-controls/glyph";
@@ -373,7 +374,8 @@ function NarrowPaneModelDialog({
       contextBridge={contextBridge}
       testID="agent-controls-model-sheet"
     >
-      <View
+      {/* The panel's background reaches the sheet's edges under the side insets. */}
+      <SheetFullBleedView
         style={[styles.modelViewport, styles.fixedModelViewport]}
         testID="agent-controls-model-viewport"
       >
@@ -387,7 +389,7 @@ function NarrowPaneModelDialog({
           onRetryProvider={onRetryProvider}
           isRetryingProvider={isRetryingProvider}
         />
-      </View>
+      </SheetFullBleedView>
       <View style={styles.modelViewportDivider} />
       <ScrollView
         style={styles.controlsScroll}
