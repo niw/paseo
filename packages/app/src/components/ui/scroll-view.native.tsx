@@ -6,6 +6,7 @@ import {
   type FlatListProps,
 } from "react-native";
 import { BottomSheetScrollView, BottomSheetFlatList } from "@gorhom/bottom-sheet";
+import { useScrollBleedStyles } from "@/components/padded-side-insets";
 import { GestureDetector } from "react-native-gesture-handler";
 import { usePanelAwareHorizontalScrollGesture } from "@/mobile-panels/gestures";
 import { useAttachSheetContentDrag, useIsInsideBottomSheet } from "./bottom-sheet-scope";
@@ -40,13 +41,30 @@ function HorizontalScrollGesture({ children }: { children: ReactElement }) {
 
 const PageScrollView = withContentDrag<ScrollViewProps, NativeScrollView>(NativeScrollView);
 
-const SheetScrollView = withContentDrag<ScrollViewProps, NativeScrollView>(
+const DraggableSheetScrollView = withContentDrag<ScrollViewProps, NativeScrollView>(
   SheetScroll,
   useAttachSheetContentDrag,
 );
 
+// In a sheet the scroller reaches the sheet's edges and keeps its content inside the side
+// insets, so rules in it can run edge to edge.
+const SheetScrollView = forwardRef<NativeScrollView, ScrollViewProps>(
+  function SheetScrollView(props, ref) {
+    const bleed = useScrollBleedStyles();
+    return (
+      <DraggableSheetScrollView
+        {...props}
+        ref={ref}
+        style={[props.style, bleed.style]}
+        contentContainerStyle={[props.contentContainerStyle, bleed.contentContainerStyle]}
+      />
+    );
+  },
+);
+
 function PresentationFlatList<Item>(props: FlatListProps<Item>, ref: Ref<NativeFlatList<Item>>) {
   const inSheet = useIsInsideBottomSheet();
+  const bleed = useScrollBleedStyles();
   if (props.horizontal) {
     return (
       <HorizontalScrollGesture>
@@ -54,7 +72,16 @@ function PresentationFlatList<Item>(props: FlatListProps<Item>, ref: Ref<NativeF
       </HorizontalScrollGesture>
     );
   }
-  if (inSheet) return <SheetFlatList {...props} ref={ref} />;
+  if (inSheet) {
+    return (
+      <SheetFlatList
+        {...props}
+        ref={ref}
+        style={[props.style, bleed.style]}
+        contentContainerStyle={[props.contentContainerStyle, bleed.contentContainerStyle]}
+      />
+    );
+  }
   return <NativeFlatList {...props} ref={ref} />;
 }
 

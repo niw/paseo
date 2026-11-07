@@ -57,6 +57,12 @@ export interface PanelManifest<K extends WorkspaceTabTarget["kind"] = WorkspaceT
    * tab instead of adding a tab. `null` keeps it in the tab strip.
    */
   compactSheet: CompactSheetRule<K>;
+  /**
+   * The panel keeps its own controls inside the side safe-area insets and lets its content run
+   * under them, like the chat, the terminal grid or a diff. Otherwise the pane host pads the panel
+   * by the insets, so a panel that knows nothing about them still keeps its controls clear.
+   */
+  ownsSideInsets: boolean;
   resourceKey(target: Extract<WorkspaceTabTarget, { kind: K }>): string;
   /** One instance, such as an agent's chat or a terminal, never has a second tab. */
   oneTabPerInstance: boolean;
@@ -118,6 +124,7 @@ const manifests = {
     singleton: false,
     oneTabPerInstance: false,
     compactSheet: null,
+    ownsSideInsets: true,
     resourceKey: () => "new_tab",
     public: null,
   },
@@ -128,6 +135,7 @@ const manifests = {
     singleton: false,
     oneTabPerInstance: false,
     compactSheet: null,
+    ownsSideInsets: true,
     resourceKey: (target) => target.draftId,
     public: null,
   },
@@ -139,6 +147,7 @@ const manifests = {
     oneTabPerInstance: true,
     compactSheet: (target, facts) =>
       facts.isWorkspaceRootAgent(target.agentId) ? null : { openAsTab: true },
+    ownsSideInsets: true,
     resourceKey: (target) => target.agentId,
     public: publicPanel<"agent", { agentId: string }>({
       publicId: "paseo/agent",
@@ -154,6 +163,7 @@ const manifests = {
     singleton: false,
     oneTabPerInstance: false,
     compactSheet: { openAsTab: false },
+    ownsSideInsets: true,
     resourceKey: (target) => `${target.parentAgentId}:${target.subagentId}`,
     public: publicPanel<"provider_subagent", { parentAgentId: string; subagentId: string }>({
       publicId: "paseo/subagent",
@@ -169,6 +179,7 @@ const manifests = {
     singleton: false,
     oneTabPerInstance: true,
     compactSheet: null,
+    ownsSideInsets: true,
     resourceKey: (target) => target.terminalId,
     public: publicPanel<"terminal", { terminalId: string }>({
       publicId: "paseo/terminal",
@@ -184,6 +195,7 @@ const manifests = {
     singleton: false,
     oneTabPerInstance: true,
     compactSheet: null,
+    ownsSideInsets: false,
     resourceKey: (target) => target.browserId,
     public: publicPanel<"browser", { browserId: string }>({
       publicId: "paseo/browser",
@@ -199,6 +211,7 @@ const manifests = {
     singleton: true,
     oneTabPerInstance: true,
     compactSheet: null,
+    ownsSideInsets: true,
     resourceKey: () => "changes_tree",
     public: publicPanel<"changes_tree", Record<string, never>>({
       publicId: "paseo/changes",
@@ -214,6 +227,7 @@ const manifests = {
     singleton: true,
     oneTabPerInstance: true,
     compactSheet: null,
+    ownsSideInsets: true,
     resourceKey: () => "files",
     public: publicPanel<"files", { reveal?: string }>({
       publicId: "paseo/files",
@@ -230,6 +244,7 @@ const manifests = {
     singleton: false,
     oneTabPerInstance: false,
     compactSheet: null,
+    ownsSideInsets: true,
     resourceKey: () => "pull_request",
     public: publicPanel<"pull_request", Record<string, never>>({
       publicId: "paseo/pull-request",
@@ -245,6 +260,7 @@ const manifests = {
     singleton: false,
     oneTabPerInstance: false,
     compactSheet: { openAsTab: false },
+    ownsSideInsets: true,
     resourceKey: (target) => target.path,
     public: publicPanel<"file", z.infer<typeof fileParams>>({
       publicId: "paseo/file",
@@ -264,6 +280,7 @@ const manifests = {
     singleton: false,
     oneTabPerInstance: false,
     compactSheet: null,
+    ownsSideInsets: true,
     resourceKey: () => "working_diff",
     public: publicPanel<"working_diff", Record<string, never>>({
       publicId: "paseo/diff",
@@ -280,6 +297,7 @@ const manifests = {
     singleton: false,
     oneTabPerInstance: false,
     compactSheet: null,
+    ownsSideInsets: false,
     resourceKey: (target) =>
       target.context === "agent"
         ? `${target.pluginId}:${target.panelId}:agent:${target.agentId}`
@@ -294,6 +312,7 @@ const manifests = {
     singleton: false,
     oneTabPerInstance: false,
     compactSheet: null,
+    ownsSideInsets: true,
     resourceKey: (target) => target.workspaceId,
     public: null,
   },
@@ -304,6 +323,7 @@ const manifests = {
     singleton: false,
     oneTabPerInstance: false,
     compactSheet: null,
+    ownsSideInsets: true,
     resourceKey: (target) => target.sha,
     public: publicPanel<"commit_diff", { sha: string }>({
       publicId: "paseo/commit-diff",
