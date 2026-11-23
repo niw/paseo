@@ -28,7 +28,7 @@ function endBefore(markdown: string, fence: Code): number {
   return /^[ \t>]*$/.test(markdown.slice(lineStart, offset)) ? lineStart : offset!;
 }
 
-function serializeDefinition(node: Definition): string {
+export function serializeDefinition(node: Definition): string {
   const label = node.identifier.replace(/[\\[\]]/g, "\\$&");
   const url = node.url.replace(/[\\<>]/g, "\\$&");
   const title = node.title ? ` "${node.title.replace(/[\\"]/g, "\\$&")}"` : "";

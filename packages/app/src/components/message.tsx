@@ -6,7 +6,7 @@ import { useStableEvent } from "@/hooks/use-stable-event";
 import { AssistantForkMenu, type AssistantForkTarget } from "@/components/assistant-fork-menu";
 import { TurnMetricsButton } from "@/components/turn-metrics";
 import { CompactMessageAttachments } from "@/components/message-attachments";
-import { MarkdownRenderer } from "@/components/markdown/renderer";
+import { AssistantMarkdown } from "@/components/markdown/renderer";
 import {
   hasRewindCapabilities,
   isRewindableMessage,
@@ -1182,7 +1182,7 @@ export const AssistantMessage = memo(function AssistantMessage({
       style={assistantContainerStyle}
       onLayout={measureMessage}
     >
-      <MarkdownRenderer
+      <AssistantMarkdown
         text={revealedMessage}
         agentCommands
         streaming={phase !== "complete" || revealedMessage.length < renderedMessage.text.length}
