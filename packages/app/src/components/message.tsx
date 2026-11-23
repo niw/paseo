@@ -14,7 +14,7 @@ import {
   AttachmentLabel,
   AttachmentThumbnail,
 } from "@/components/attachment-pill";
-import { MarkdownRenderer } from "@/components/markdown/renderer";
+import { AssistantMarkdown } from "@/components/markdown/renderer";
 import {
   isRewindableMessage,
   RewindMenu,
@@ -1163,7 +1163,7 @@ export const AssistantMessage = memo(function AssistantMessage({
       style={assistantContainerStyle}
       onLayout={measureMessage}
     >
-      <MarkdownRenderer
+      <AssistantMarkdown
         text={revealedMessage}
         agentCommands
         streaming={phase !== "complete" || revealedMessage.length < renderedMessage.text.length}
