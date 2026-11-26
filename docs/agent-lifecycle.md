@@ -413,6 +413,8 @@ Running provider-native subagents contribute `running` to the workspace owned by
 
 Only the parent's current runtime makes a provider child running. A child's stored status is the last report about it, and that report can come from provider history or from a runtime an earlier daemon ran, so a stored `running` child does not make the workspace running or keep the parent's runtime alive. It counts again once the live session reports it running. Closing a runtime cancels the children that runtime reported running; children it never reported keep their stored status.
 
+Provider background work, the shells and monitors an agent leaves behind after its turn, is listed but does not make the agent or its workspace `running`. Such work can run for as long as the session lives, a dev server for example, so counting it would keep the workspace in Running after every turn has ended. Daemon background work opts in per item with `countsAsRunning`; heartbeats opt out.
+
 A finished or failed workspace can be marked unread after it has been reviewed. The daemon restores
 attention on its newest eligible workspace-root agent, `error` for an agent whose lifecycle is
 `error` and `finished` otherwise, without sending a new notification. Opening a workspace restores
