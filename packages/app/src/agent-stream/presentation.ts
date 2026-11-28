@@ -10,7 +10,10 @@ import {
   type ToolCallDetailProjection,
 } from "@/tool-calls/detail-level/projection";
 import type { AgentMessage } from "@getpaseo/protocol/agent-message";
-import { legacyAgentNotificationToolCall } from "@getpaseo/protocol/paseo-tool-presentation/index";
+import {
+  agentMessageDisplayText,
+  legacyAgentNotificationToolCall,
+} from "@getpaseo/protocol/paseo-tool-presentation/index";
 import {
   isAgentToolCallItem,
   type AgentToolCallItem,
@@ -117,7 +120,7 @@ export function createStreamPresentation() {
             turnId: item.turnId,
             timelineCursor: item.timelineCursor,
             timestamp: item.timestamp,
-            text: message.text,
+            text: agentMessageDisplayText(message.text),
             sender: message.sender,
           },
         ];

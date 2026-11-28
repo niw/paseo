@@ -841,6 +841,27 @@ it("presents a legacy notification as the plain tool call current daemons send",
   });
 });
 
+// COMPAT(agentNotificationMetadata): rows with #10864's still-working notices.
+it("shows the reply a still-working notice carries without its agent-response tags", () => {
+  const call = toolCall("notice", "agent_message");
+  if (call.payload.source !== "agent") throw new Error("Expected agent tool");
+  call.payload.data.agentMessage = {
+    event: "message",
+    sender: { id: "child", title: "Worker" },
+    text: "Agent child (Worker) ended its turn but is still working.\n\n<agent-response>\nStarted the server.\n</agent-response>",
+  };
+  const result = createStreamPresentation()({
+    ...presentationOptions,
+    transform: undefined,
+    tail: [call],
+    head: [],
+  });
+  expect(result.tail[0]).toMatchObject({
+    kind: "user_message",
+    text: "Agent child (Worker) ended its turn but is still working.\n\nStarted the server.",
+  });
+});
+
 it("does not reopen the previous turn while a new run waits for its first row", () => {
   const timestamp = new Date();
   const tail: StreamItem[] = [
