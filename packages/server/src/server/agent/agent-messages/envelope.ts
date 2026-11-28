@@ -1,4 +1,5 @@
 import { renderPromptAttachmentAsText } from "../prompt-attachments.js";
+import { agentMessageDisplayText } from "@getpaseo/protocol/paseo-tool-presentation/index";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import type {
@@ -357,7 +358,8 @@ function projectAgentMessage(
         detail: {
           type: "plain_text",
           label: source.title ?? source.agentId,
-          text: message.text,
+          // The prompt keeps the <agent-response> tags; people read the reply without them.
+          text: agentMessageDisplayText(message.text),
           icon: "bot",
         },
       };
