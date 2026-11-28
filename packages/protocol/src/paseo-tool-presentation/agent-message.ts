@@ -8,6 +8,15 @@ const LEGACY_NOTIFICATION_TOOL_NAMES: Record<Exclude<AgentMessage["event"], "mes
   closed: "agent_closed",
 };
 
+// A finish notification ends with the child's reply in <agent-response> tags, which tell the
+// receiving agent where the reply starts. People read the reply without them.
+const AGENT_RESPONSE_SECTION = /(^|\n\n)<agent-response>\n([\s\S]*)\n<\/agent-response>$/;
+
+/** The text of an agent message as people read it. */
+export function agentMessageDisplayText(text: string): string {
+  return text.replace(AGENT_RESPONSE_SECTION, (_, lead: string, reply: string) => lead + reply);
+}
+
 /**
  * COMPAT(agentNotificationMetadata): added in v0.18.1, remove after 2027-06-01. Older daemons,
  * and rows they persisted, send lifecycle notifications as `agent_message` calls with
@@ -23,7 +32,7 @@ export function legacyAgentNotificationToolCall(
     detail: {
       type: "plain_text",
       label: message.sender.title ?? message.sender.id,
-      text: message.text,
+      text: agentMessageDisplayText(message.text),
       icon: "bot",
     },
   };
