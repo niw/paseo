@@ -1,3 +1,4 @@
+import { agentMessageDisplayText } from "@getpaseo/protocol/paseo-tool-presentation/index";
 import { isTurnBoundary } from "./turn-membership";
 import type { ChatDisplay } from "@/hooks/use-settings";
 import type { TimelineItemTransform } from "@/plugins/timeline/model";
@@ -117,7 +118,7 @@ export function createStreamPresentation() {
             turnId: item.turnId,
             timelineCursor: item.timelineCursor,
             timestamp: item.timestamp,
-            text: message.text,
+            text: agentMessageDisplayText(message.text),
             sender: message.sender,
           },
         ];

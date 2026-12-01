@@ -1,6 +1,7 @@
 import { renderPromptAttachmentAsText } from "../prompt-attachments.js";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
+import { agentMessageDisplayText } from "@getpaseo/protocol/paseo-tool-presentation/index";
 import type {
   AgentPromptContentBlock,
   AgentPromptInput,
@@ -319,7 +320,7 @@ function projectAgentMessage(
         detail: {
           type: "plain_text",
           label: source.title ?? source.agentId,
-          text: message.text,
+          text: agentMessageDisplayText(message.text),
           icon: "bot",
         },
       };

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  agentMessageDisplayText,
   legacyAgentNotificationToolCall,
   buildPaseoToolDisplay,
   getPaseoToolTargetAgentId,
@@ -140,6 +141,25 @@ describe("legacy agent notifications", () => {
       });
     },
   );
+
+  it("shows the reply a finish notification wraps for the receiving agent without its tags", () => {
+    const text =
+      "Agent agt_1 (QA) finished.\n\nServer: srv\n\n<agent-response>\nAll **green**.\n\n- one\n</agent-response>";
+    expect(agentMessageDisplayText(text)).toBe(
+      "Agent agt_1 (QA) finished.\n\nServer: srv\n\nAll **green**.\n\n- one",
+    );
+    expect(
+      legacyAgentNotificationToolCall({ event: "finished", sender: { id: "srv::agt_1" }, text })
+        ?.detail,
+    ).toMatchObject({
+      text: "Agent agt_1 (QA) finished.\n\nServer: srv\n\nAll **green**.\n\n- one",
+    });
+  });
+
+  it("leaves agent-response tags an agent writes in its own message", () => {
+    const text = "Use <agent-response>\nthis\n</agent-response> and more";
+    expect(agentMessageDisplayText(text)).toBe(text);
+  });
 
   it("names the sender ID without a title and leaves peer messages alone", () => {
     expect(

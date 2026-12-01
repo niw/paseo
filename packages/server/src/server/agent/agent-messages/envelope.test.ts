@@ -180,7 +180,13 @@ describe("projection", () => {
       name,
       status: "completed",
       error: null,
-      detail: { type: "plain_text", label: "Child", text, icon: "bot" },
+      // People read the reply without the tags that mark it for the receiving agent.
+      detail: {
+        type: "plain_text",
+        label: "Child",
+        text: "Agent child (Child) finished.\n\nDone",
+        icon: "bot",
+      },
     });
     // The existing wire shape carries it whole, and every client renders it from these fields.
     expect(AgentTimelineItemPayloadSchema.parse(item)).toEqual(item);
