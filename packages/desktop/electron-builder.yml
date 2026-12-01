@@ -44,7 +44,7 @@ mac:
   minimumSystemVersion: "13.0.0"
   category: public.app-category.developer-tools
   # An Icon Composer document, compiled by Xcode's actool (26 or later) at build time.
-  icon: assets/icon.icon
+  icon: ../app/assets/images/AppIcon.icon
   hardenedRuntime: true
   notarize: true
   entitlements: build/entitlements.mac.plist
