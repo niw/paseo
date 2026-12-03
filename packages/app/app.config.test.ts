@@ -261,9 +261,17 @@ describe("app icons", () => {
 
       const copiedBundle = join(root, "ios/Paseo/Paseo.icon");
       const iconJson = JSON.parse(readFileSync(join(copiedBundle, "icon.json"), "utf8"));
-      const layer = iconJson.groups?.[0]?.layers?.[0]?.["image-name"];
-      expect(layer).toBe("butterfly.svg");
-      expect(existsSync(join(copiedBundle, "Assets", layer))).toBe(true);
+      const layers: string[] = (iconJson.groups?.[0]?.layers ?? []).map(
+        (layer: { "image-name": string }) => layer["image-name"],
+      );
+      expect(layers).toEqual([
+        "butterfly-glass-upper-wing.svg",
+        "butterfly-glass-lower-wing.svg",
+        "butterfly-glass-body.svg",
+      ]);
+      for (const layer of layers) {
+        expect(existsSync(join(copiedBundle, "Assets", layer))).toBe(true);
+      }
       expect(existsSync(resolve(__dirname, exp.icon as string))).toBe(true);
     } finally {
       process.chdir(prevCwd);
