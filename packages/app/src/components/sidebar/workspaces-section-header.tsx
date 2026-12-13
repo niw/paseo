@@ -9,6 +9,7 @@ import { SidebarSectionHeader } from "@/components/sidebar/sidebar-section-heade
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import { useSidebarCollapsedSectionsStore } from "@/stores/sidebar-collapsed-sections-store";
+import { useHasVerticalBar } from "@/window-layout";
 
 /**
  * The Workspaces section header. It carries the display menu, which is the way back out of a
@@ -18,6 +19,10 @@ import { useSidebarCollapsedSectionsStore } from "@/stores/sidebar-collapsed-sec
  */
 export function WorkspacesSectionHeader({ ruled, peek }: { ruled: boolean; peek: boolean }) {
   const isCompact = useIsCompactFormFactor();
+  const hasBar = useHasVerticalBar();
+  // A compact sidebar keeps the menu in its top capsule, unless a vertical bar takes the capsule's
+  // place: the menu filters this list, so it stays beside it rather than moving into the bar.
+  const showsDisplayMenu = !isCompact || hasBar;
   const collapsed = useSidebarCollapsedSectionsStore((state) => state.collapsedWorkspaces);
   const toggle = useSidebarCollapsedSectionsStore((state) => state.toggleWorkspacesCollapsed);
   return (
@@ -29,7 +34,7 @@ export function WorkspacesSectionHeader({ ruled, peek }: { ruled: boolean; peek:
       showRule={false}
       peek={peek}
       testID="sidebar-workspaces-section-header"
-      actions={isCompact ? undefined : displayMenuAction}
+      actions={showsDisplayMenu ? displayMenuAction : undefined}
     />
   );
 }

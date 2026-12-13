@@ -19,21 +19,34 @@ describe("desktop sidebar layout", () => {
     divisions: [{ x: 465, y: 0, width: 21, height: 669 }],
   };
 
-  it("places workspace action symbols in the reported trailing bar", () => {
+  it("places workspace action symbols in the reported bar on either edge", () => {
     expect(resolveWorkspaceActionPlacement(geometry)).toBe("vertical-bar");
     expect(resolveWorkspaceActionPlacement(null)).toBe("header");
     expect(resolveWorkspaceActionPlacement({ ...geometry, verticalBarEdge: "none" })).toBe(
       "header",
     );
     expect(resolveWorkspaceActionPlacement({ ...geometry, verticalBar: null })).toBe("header");
-    expect(resolveWorkspaceActionPlacement({ ...geometry, verticalBarEdge: "leading" })).toBe(
-      "header",
-    );
+    expect(
+      resolveWorkspaceActionPlacement({
+        ...geometry,
+        verticalBarEdge: "leading",
+        verticalBar: { x: 32, y: 160, width: 44, height: 450 },
+      }),
+    ).toBe("vertical-bar");
   });
 
   it("shows the tab count only for the compact header selection", () => {
     expect(resolveWorkspaceBarActions("compact")).toEqual(["tab-count", "overflow", "explorer"]);
     expect(resolveWorkspaceBarActions("full")).toEqual(["overflow", "explorer"]);
+  });
+
+  it("ends the bar's actions with the overflow menu", () => {
+    expect(resolveWorkspaceBarActions("compact", true)).toEqual([
+      "tab-count",
+      "explorer",
+      "overflow",
+    ]);
+    expect(resolveWorkspaceBarActions("full", true)).toEqual(["explorer", "overflow"]);
   });
 
   it("allocates both panels around a live division without clamping to saved sidebar widths", () => {

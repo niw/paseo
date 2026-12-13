@@ -138,6 +138,22 @@ export function SidebarMenuToggle({ style, ...props }: SidebarMenuToggleProps = 
   return <SidebarMenuToggleButton {...props} isMobile={isMobile} resolvedStyle={resolvedStyle} />;
 }
 
+/**
+ * The toggle in a vertical bar (`WindowLayoutActions`). The bar takes the place of the header's
+ * leading toggle, so it renders whichever corner the screen owns.
+ */
+export function BarSidebarMenuToggle(props: Omit<SidebarMenuToggleProps, "style">) {
+  const isMobile = useIsCompactFormFactor();
+  return (
+    <SidebarMenuToggleButton
+      tooltipSide="left"
+      {...props}
+      isMobile={isMobile}
+      resolvedStyle={undefined}
+    />
+  );
+}
+
 export function WindowSidebarMenuToggle({ style, ...props }: SidebarMenuToggleProps = {}) {
   const resolvedStyle = useMemo(() => [styles.leadingToggleWide, style], [style]);
   return (

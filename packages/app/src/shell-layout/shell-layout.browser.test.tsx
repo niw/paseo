@@ -117,6 +117,8 @@ const FOOTER_LABELS = {
   archived: "Archived",
   settings: "Settings",
   searchHosts: "Search hosts",
+  newWorkspace: "New workspace",
+  search: "Search",
   usage: "Usage",
 };
 const FOOTER_TEST_INTENT = makeIntent({

@@ -3,9 +3,8 @@ import { usePanelStore } from "@/stores/panel-store";
 import { CompactHeader } from "@/components/headers/compact-header";
 import { WorkspaceHeaderProjectRow } from "@/screens/workspace/workspace-header-project-row";
 import {
-  useWindowLayout,
-  resolveWorkspaceActionPlacement,
   resolveWorkspaceBarActions,
+  useHasVerticalBar,
   WindowLayoutActions,
 } from "@/window-layout";
 import { IconButtonChromeProvider } from "@/components/ui/icon-button-chrome";
@@ -44,7 +43,7 @@ export function CompactWorkspaceHeader({
   isRouteFocused,
   isCompact,
 }: CompactWorkspaceHeaderProps) {
-  const actionsInBar = resolveWorkspaceActionPlacement(useWindowLayout()) === "vertical-bar";
+  const inBar = useHasVerticalBar();
   const projectRow = useMemo(
     () => (
       <WorkspaceHeaderProjectRow
@@ -62,7 +61,7 @@ export function CompactWorkspaceHeader({
   };
   const actions = [
     <HostRefusalHeaderButton key="refusal" serverId={serverId} />,
-    ...resolveWorkspaceBarActions(headerVariant).map((symbol) => (
+    ...resolveWorkspaceBarActions(headerVariant, inBar).map((symbol) => (
       <Fragment key={symbol}>{symbols[symbol]}</Fragment>
     )),
   ];
@@ -77,12 +76,14 @@ export function CompactWorkspaceHeader({
           titleTestID="workspace-header-title"
           subtitle={projectRow}
           loading={isLoading}
-          actions={actionsInBar ? undefined : actions}
+          actions={actions}
+          routeFocused={isRouteFocused}
         />
-      ) : null}
-      <WorkspaceWindowActions isRouteFocused={isRouteFocused} isCompact={isCompact}>
-        {actions}
-      </WorkspaceWindowActions>
+      ) : (
+        <WorkspaceWindowActions isRouteFocused={isRouteFocused} isCompact={isCompact}>
+          {actions}
+        </WorkspaceWindowActions>
+      )}
     </IconButtonChromeProvider>
   );
 }

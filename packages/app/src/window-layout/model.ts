@@ -32,15 +32,29 @@ export interface WindowLayout {
   divisions: WindowLayoutRect[];
 }
 
-/** The window's measured bottom clearance replaces the rectangular safe-area bottom. */
-export function resolveSafeAreaInsets<Insets extends { bottom: number }>(
-  systemInsets: Insets,
-  layout: WindowLayout | null,
-): Insets {
+/**
+ * The window's measured bottom clearance replaces the rectangular safe-area bottom, and the side
+ * inset on a vertical bar's edge grows to hold the bar. The app draws the bar's controls itself,
+ * so the system's inset can leave the bar out, like beside a bar without a camera under it.
+ */
+export function resolveSafeAreaInsets<
+  Insets extends { bottom: number; left: number; right: number },
+>(systemInsets: Insets, layout: WindowLayout | null): Insets {
   const clearance = layout?.bottomClearance;
-  return typeof clearance === "number" && clearance !== systemInsets.bottom
-    ? { ...systemInsets, bottom: clearance }
-    : systemInsets;
+  let insets = systemInsets;
+  if (typeof clearance === "number" && clearance !== insets.bottom) {
+    insets = { ...insets, bottom: clearance };
+  }
+  const bar = layout?.verticalBar;
+  const edge = resolveVerticalBarEdge(layout);
+  if (layout && bar && edge === "left") {
+    const barEnd = Math.ceil(bar.x + bar.width - layout.bounds.x);
+    if (barEnd > insets.left) insets = { ...insets, left: barEnd };
+  } else if (layout && bar && edge === "right") {
+    const barStart = Math.ceil(layout.bounds.x + layout.bounds.width - bar.x);
+    if (barStart > insets.right) insets = { ...insets, right: barStart };
+  }
+  return insets;
 }
 
 export interface DesktopDivisionLayout {
@@ -52,23 +66,28 @@ export interface DesktopDivisionLayout {
 export function resolveWorkspaceActionPlacement(
   layout: WindowLayout | null,
 ): "header" | "vertical-bar" {
-  return layout?.verticalBarEdge === "trailing" && layout.verticalBar !== null
+  return layout && layout.verticalBarEdge !== "none" && layout.verticalBar
     ? "vertical-bar"
     : "header";
 }
 
-/** The window edge whose side inset holds the vertical bar's actions, or null without one. */
+/** The window edge whose side inset holds the vertical bar, or null without one. */
 export function resolveVerticalBarEdge(layout: WindowLayout | null): "left" | "right" | null {
-  // The bar guide sits on the screen's right edge for the trailing bar.
-  return resolveWorkspaceActionPlacement(layout) === "vertical-bar" ? "right" : null;
+  const bar = layout?.verticalBar;
+  if (!layout || layout.verticalBarEdge === "none" || !bar) return null;
+  // The bar stays with the hardware in either layout direction, so its frame names the edge.
+  return bar.x + bar.width / 2 < layout.bounds.x + layout.bounds.width / 2 ? "left" : "right";
 }
 
+/** In a vertical bar the overflow menu ends the controls, as the system's overflow does. */
 export function resolveWorkspaceBarActions(
   headerVariant: "compact" | "full",
+  inBar = false,
 ): readonly ("tab-count" | "overflow" | "explorer")[] {
-  return headerVariant === "compact"
-    ? ["tab-count", "overflow", "explorer"]
+  const actions: ("overflow" | "explorer")[] = inBar
+    ? ["explorer", "overflow"]
     : ["overflow", "explorer"];
+  return headerVariant === "compact" ? ["tab-count", ...actions] : actions;
 }
 
 /** One book-like partition owns allocation; horizontal folds retain the normal flow. */

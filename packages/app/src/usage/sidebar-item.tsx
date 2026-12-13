@@ -135,6 +135,22 @@ export function UsageSidebarRoot({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * Passes the sidebar's Usage opener on to its controls rendered elsewhere, like a vertical bar,
+ * which a portal leaves outside `UsageSidebarRoot`.
+ */
+export function OpenSidebarUsageProvider({
+  value,
+  children,
+}: {
+  value: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <OpenSidebarUsageContext.Provider value={value}>{children}</OpenSidebarUsageContext.Provider>
+  );
+}
+
 /** Both sidebar entry points send the same open command. */
 export function useOpenSidebarUsage(): () => void {
   const openUsage = useContext(OpenSidebarUsageContext);

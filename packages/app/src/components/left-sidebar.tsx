@@ -54,7 +54,12 @@ import { SidebarFooterIconHighlight } from "@/components/sidebar/sidebar-footer-
 import { SidebarHelpMenu } from "@/components/sidebar/sidebar-help-menu";
 import { SidebarHostPicker } from "@/components/sidebar/sidebar-host-picker";
 import { SidebarFooterOverflowMenu } from "@/components/sidebar/sidebar-footer-overflow-menu";
-import type { SidebarFooterAction } from "@/components/sidebar-footer-layout";
+import {
+  SIDEBAR_FOOTER_ACTIONS,
+  type SidebarFooterAction,
+} from "@/components/sidebar-footer-layout";
+import { DockedSidebarBarControls } from "@/components/sidebar/docked-bar-controls";
+import { useHasVerticalBar } from "@/window-layout";
 import { ICON_BUTTON_SIZES, iconSizeFor, mapLayout } from "@/components/ui/control-geometry";
 import { iconButtonChromeHang, useIconButtonChromeStyle } from "@/components/ui/icon-button-chrome";
 import { SidebarResizeHandle } from "@/components/sidebar-resize-handle";
@@ -436,6 +441,7 @@ export const LeftSidebar = memo(function LeftSidebar({ active }: { active: boole
               handleManageHosts={handleManageHosts}
               handleOpenHostSettings={handleOpenHostSettings}
               onBeforeNavigate={closeSidebar}
+              active={active}
             />
           ) : null}
         </>
@@ -669,6 +675,8 @@ function DesktopSidebarTopChrome({
   }, [setCommandCenterOpen]);
   const handleNewWorkspace = useOpenNewWorkspace(closeSidebar);
   const showSidebarToggle = !hasTopLeftWindowControls && (isDocked || active);
+  // Beside a vertical bar, Search and New workspace move into the bar's toolbar.
+  const controlsInBar = useHasVerticalBar();
   // The chrome row is the sidebar's top row: its ends move in past the display's corners.
   const cornerInsets = useWindowChromeCornerInsets();
 
@@ -680,22 +688,24 @@ function DesktopSidebarTopChrome({
         ) : null}
         <View style={styles.chromeSpacer} />
         {DEV_BUILD_LABEL ? <DevBuildBadge label={DEV_BUILD_LABEL} /> : null}
-        <View style={styles.topBarActions}>
-          <TopBarIconButton
-            onPress={handleSearch}
-            testID="sidebar-search"
-            label={searchLabel}
-            icon={builtinSidebarNavIcon("search")}
-            shortcutKeys={searchKeys}
-          />
-          <TopBarIconButton
-            onPress={handleNewWorkspace}
-            testID="sidebar-global-new-workspace"
-            label={newWorkspaceLabel}
-            icon={builtinSidebarNavIcon("new-workspace")}
-            shortcutKeys={newWorkspaceKeys}
-          />
-        </View>
+        {controlsInBar ? null : (
+          <View style={styles.topBarActions}>
+            <TopBarIconButton
+              onPress={handleSearch}
+              testID="sidebar-search"
+              label={searchLabel}
+              icon={builtinSidebarNavIcon("search")}
+              shortcutKeys={searchKeys}
+            />
+            <TopBarIconButton
+              onPress={handleNewWorkspace}
+              testID="sidebar-global-new-workspace"
+              label={newWorkspaceLabel}
+              icon={builtinSidebarNavIcon("new-workspace")}
+              shortcutKeys={newWorkspaceKeys}
+            />
+          </View>
+        )}
       </TitlebarDragSurface>
     </View>
   );
@@ -853,6 +863,7 @@ export function SidebarFooter({
   handleManageHosts,
   handleOpenHostSettings,
   onBeforeNavigate,
+  active = true,
 }: {
   handleOpenProject: () => void;
   handleArchived: () => void;
@@ -862,6 +873,8 @@ export function SidebarFooter({
     addProject: string;
     archived: string;
     hosts: string;
+    newWorkspace: string;
+    search: string;
     schedules: string;
     settings: string;
     searchHosts: string;
@@ -871,7 +884,10 @@ export function SidebarFooter({
   handleManageHosts: () => void;
   handleOpenHostSettings: (serverId: string) => void;
   onBeforeNavigate?: () => void;
+  /** Whether the sidebar shows, for its controls in a vertical bar. */
+  active?: boolean;
 }) {
+  const controlsInBar = useHasVerticalBar();
   const newAgentKeys = useShortcutKeys("paseo/project.open");
   const settingsKeys = useShortcutKeys("paseo/settings.toggle");
   const { footerInlineActions: inline, footerOverflowActions: overflow } = useLeadingRegionLayout();
@@ -882,6 +898,31 @@ export function SidebarFooter({
     () => [styles.footerContainer, fullBleedStyle],
     [fullBleedStyle],
   );
+
+  if (controlsInBar) {
+    return (
+      <UsageSidebarRoot>
+        <View style={footerContainerStyle} testID="sidebar-footer">
+          <SidebarFooterRows onBeforeNavigate={onBeforeNavigate} />
+        </View>
+        <DockedSidebarBarControls
+          active={active}
+          footerActions={SIDEBAR_FOOTER_ACTIONS.filter(
+            (action) => inline.includes(action) || overflow.includes(action),
+          )}
+          onBeforeNavigate={onBeforeNavigate}
+          labels={labels}
+          onAddProject={handleOpenProject}
+          onArchived={handleArchived}
+          onSchedules={handleSchedules}
+          onSettings={handleSettings}
+          onAddHost={handleAddHost}
+          onManageHosts={handleManageHosts}
+          onOpenHostSettings={handleOpenHostSettings}
+        />
+      </UsageSidebarRoot>
+    );
+  }
 
   // One line of icons: Add project, Usage (unless the Usage item above opens it), Hosts,
   // Schedules, Archived, then Help and Settings at the end. Actions that don't fit move behind
