@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 import { ViewportProvider } from "@/shell-layout/viewport-provider";
 
 export { useWindowInsets, useWindowLayout } from "./context";
-export { WindowLayoutActions, WindowLayoutActionsHost } from "./actions";
+export { useHasVerticalBar, WindowLayoutActions, WindowLayoutActionsHost } from "./actions";
+export type { WindowBarPlacement } from "./actions";
 export { WindowLayoutSurface, WindowLayoutDivisionGap, useVerticalBarInsets } from "./surface";
 export { WindowSafeArea, useWindowSafeAreaInsets } from "./window-safe-area";
 export {

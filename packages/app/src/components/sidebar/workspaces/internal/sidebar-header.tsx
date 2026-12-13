@@ -54,6 +54,7 @@ import type { Theme } from "@/styles/theme";
 import { buildNewWorkspaceRoute, buildProjectSettingsRoute } from "@/utils/host-routes";
 import { resolveProjectCreateHost } from "@/utils/sidebar-project-row-model";
 import { getStatusDotColor } from "@/utils/status-dot-color";
+import { useHasVerticalBar } from "@/window-layout";
 import { OpenInFileManagerMenuItem } from "@/workspace/open-in-file-manager/menu-item";
 import { useSidebarModelStores } from "./model-provider";
 import { resolveNoProjectCreateServerId } from "./projection";
@@ -191,6 +192,10 @@ function SectionLevelHeader({
   onToggleFold: (fold: Fold) => void;
 }) {
   const isCompact = useIsCompactFormFactor();
+  const hasBar = useHasVerticalBar();
+  // A compact sidebar keeps the menu in its top capsule, unless a vertical bar takes the capsule's
+  // place: the menu filters this list, so it stays beside it rather than moving into the bar.
+  const showsDisplayMenu = !isCompact || hasBar;
   const handleToggle = useCallback(() => {
     onToggleFold(header.fold);
   }, [header.fold, onToggleFold]);
@@ -204,7 +209,7 @@ function SectionLevelHeader({
       showRule={header.showRule ?? true}
       peek={peek}
       chevron={header.chevron === "trailing" ? "trailing" : "afterTitle"}
-      actions={header.displayMenu && !isCompact ? displayMenuAction : undefined}
+      actions={header.displayMenu && showsDisplayMenu ? displayMenuAction : undefined}
       testID={header.testID}
     />
   );

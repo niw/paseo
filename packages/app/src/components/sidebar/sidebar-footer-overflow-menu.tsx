@@ -3,6 +3,7 @@ import type { View } from "react-native";
 import { PluginSidebarItem } from "@/plugins/sidebar-items";
 import type { PluginSidebarNavItem } from "@/sidebar-nav";
 import { useTranslation } from "react-i18next";
+import type { LucideIcon } from "lucide-react-native";
 import Archive from "lucide-react-native/icons/archive";
 import ChevronUp from "lucide-react-native/icons/chevron-up";
 import CircleHelp from "lucide-react-native/icons/circle-question-mark";
@@ -76,6 +77,11 @@ export interface SidebarFooterOverflowMenuProps {
   onAddHost: () => void;
   onManageHosts: () => void;
   onOpenHostSettings: (serverId: string) => void;
+  /**
+   * The trigger's symbol: the caret at the end of the footer row, or the ellipsis where the menu
+   * is the overflow of a vertical bar.
+   */
+  triggerIcon?: LucideIcon;
 }
 
 /**
@@ -94,6 +100,7 @@ export function SidebarFooterOverflowMenu({
   onAddHost,
   onManageHosts,
   onOpenHostSettings,
+  triggerIcon = ChevronUp,
 }: SidebarFooterOverflowMenuProps): ReactElement {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -224,7 +231,7 @@ export function SidebarFooterOverflowMenu({
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <SidebarFooterMenuTrigger
         buttonRef={triggerRef}
-        icon={ChevronUp}
+        icon={triggerIcon}
         label={t("sidebar.actions.moreActions")}
         menuOpen={open}
         testID="sidebar-footer-overflow"

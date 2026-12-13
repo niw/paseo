@@ -11,11 +11,46 @@ left or right, with a top inset of 0, in both the folded portrait (compact) and 
 34pt in landscape.
 
 The window layout probe also reports where the system places a vertical bar, a fold division and a
-bottom bar (`packages/app/src/window-layout/`). Beside a trailing vertical bar the workspace
-actions move into the bar, in the side inset on its edge. A fold division sets the sidebar's
-width, and the bottom bar's clearance replaces the bottom inset.
+bottom bar (`packages/app/src/window-layout/`). A fold division sets the sidebar's width, and the
+bottom bar's clearance replaces the bottom inset.
 
-The vertical bar turns its side inset into a column of controls, so text no longer runs under it:
+## Vertical bar
+
+On iPhone Duo the system moves the navigation bar and the toolbar into a vertical bar in the side
+inset: on the outer display, on the inner display in landscape, and on the outer edge of each app
+in Split View, so the bar can be on the left. Follow Apple's
+[Designing for iPhone Duo](https://developer.apple.com/design/human-interface-guidelines/designing-for-iphone-duo).
+The app draws its own bars, so it places the controls itself through `WindowLayoutActions`:
+
+- `placement="top"` takes the navigation bar's controls, led by the sidebar toggle, Back or Close.
+  `placement="bottom"` takes the toolbar's. The bar keeps the space between the two groups.
+- The overflow menu (the ellipsis) ends its group. Give other menus a different symbol.
+- Controls that act on a pane away from the bar's edge stay above that pane. Display preferences
+  stay beside the list they filter. A wide layout keeps the sidebar toggle at the top left, beside
+  the sidebar it shows and hides.
+- The side inset on the bar's edge holds the whole bar (`resolveSafeAreaInsets`), even where the
+  system's inset leaves it out, like beside a bar with no camera under it. Rows padded by the
+  insets never run under the bar's buttons.
+- Only the screen that shows is `active`, so the bar never holds two screens' controls. The bar
+  renders at the window root, outside the screen's providers: provide a context again around the
+  controls that read it.
+- Nothing floats over a list beside the bar. Icon controls leave the header for the bar. Buttons
+  with text or a split menu, like Open in editor, stay in the header: the system keeps text
+  buttons in a horizontal bar.
+
+| Screen (narrow)       | Bar top                                           | Bar bottom                                   |
+| --------------------- | ------------------------------------------------- | -------------------------------------------- |
+| Any compact header    | Sidebar toggle or Back, then the header's actions | None                                         |
+| Workspace             | Toggle, host refusal, tab count, explorer, menu   | None                                         |
+| Sidebar (full screen) | Close                                             | Search, New workspace, Hosts, Settings, More |
+
+| Screen (wide)  | Bar top                           | Bar bottom                                                         |
+| -------------- | --------------------------------- | ------------------------------------------------------------------ |
+| Any header     | Back                              | None                                                               |
+| Workspace      | Host refusal, explorer, menu      | None                                                               |
+| Docked sidebar | None: its toggle stays at its top | Search, New workspace, Hosts, Settings, the footer's other actions |
+
+The bar turns its side inset into a column of controls, so text no longer runs under it:
 `useVerticalBarInsets()` gives the inset on the bar's edge, and the chat, a terminal grid and a
 diff lay out their text short of it. Their scroll views, backgrounds and rules still reach the
 edge, so a drag under the bar still scrolls.

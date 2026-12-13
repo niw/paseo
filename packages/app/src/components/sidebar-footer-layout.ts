@@ -50,7 +50,8 @@ export interface SidebarFooterLayout<Action extends string = SidebarFooterAction
   overflow: Action[];
 }
 
-function buildRowOrder<PluginAction extends string>(
+/** The footer's actions in row order, plugin icons before Help and Settings. */
+export function buildRowOrder<PluginAction extends string>(
   coreActions: readonly SidebarFooterAction[],
   pluginActions: readonly PluginAction[],
 ): (SidebarFooterAction | PluginAction)[] {

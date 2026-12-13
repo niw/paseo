@@ -8,6 +8,8 @@ import { ScreenHeader } from "./screen-header";
 import { ScreenTitle } from "./screen-title";
 import { CompactHeader } from "./compact-header";
 import { useIsCompactFormFactor } from "@/constants/layout";
+import { useHasVerticalBar } from "@/window-layout";
+import { ScreenBarItems } from "./screen-bar-items";
 
 interface BackHeaderProps {
   title?: string;
@@ -30,6 +32,8 @@ export function BackHeader({ title, rightContent, onBack }: BackHeaderProps) {
 function DesktopBackHeader({ title, rightContent, onBack }: BackHeaderProps) {
   const { theme } = useUnistyles();
   const { t } = useTranslation();
+  // Beside a vertical bar, Back leads the bar instead.
+  const inBar = useHasVerticalBar();
   const handleBack = useCallback(() => {
     if (onBack) {
       onBack();
@@ -39,23 +43,28 @@ function DesktopBackHeader({ title, rightContent, onBack }: BackHeaderProps) {
   }, [onBack]);
 
   return (
-    <ScreenHeader
-      left={
-        <>
-          <Pressable
-            onPress={handleBack}
-            style={styles.backButton}
-            accessibilityRole="button"
-            accessibilityLabel={t("common.actions.back")}
-          >
-            <ArrowLeft size={theme.iconSize.lg} color={theme.colors.foregroundMuted} />
-          </Pressable>
-          {title && <ScreenTitle>{title}</ScreenTitle>}
-        </>
-      }
-      right={rightContent}
-      leftStyle={styles.left}
-    />
+    <>
+      <ScreenHeader
+        left={
+          <>
+            {inBar ? null : (
+              <Pressable
+                onPress={handleBack}
+                style={styles.backButton}
+                accessibilityRole="button"
+                accessibilityLabel={t("common.actions.back")}
+              >
+                <ArrowLeft size={theme.iconSize.lg} color={theme.colors.foregroundMuted} />
+              </Pressable>
+            )}
+            {title && <ScreenTitle>{title}</ScreenTitle>}
+          </>
+        }
+        right={rightContent}
+        leftStyle={styles.left}
+      />
+      {inBar ? <ScreenBarItems navigation="back" onBack={onBack} /> : null}
+    </>
   );
 }
 

@@ -1,18 +1,11 @@
-import { useCallback, useMemo, type ReactNode } from "react";
-import { useTranslation } from "react-i18next";
+import { useMemo, type ReactNode } from "react";
 import { Text, View } from "react-native";
-import { router } from "expo-router";
-import ArrowLeft from "lucide-react-native/icons/arrow-left";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { StyleSheet, withUnistyles } from "react-native-unistyles";
+import { StyleSheet } from "react-native-unistyles";
 import { TitlebarDragSurface } from "@/components/desktop/titlebar-drag-surface";
-import { HeaderToggleButton } from "@/components/headers/header-toggle-button";
+import { BackButton, ScreenBarItems } from "@/components/headers/screen-bar-items";
 import { SidebarMenuToggle } from "@/components/headers/sidebar-menu-toggle";
-import {
-  IconButtonChromeProvider,
-  iconButtonChromeGlyphSize,
-  mutedIconColorMapping,
-} from "@/components/ui/icon-button-chrome";
+import { IconButtonChromeProvider } from "@/components/ui/icon-button-chrome";
 import {
   HEADER_INNER_HEIGHT,
   compactHeaderInnerHeight,
@@ -24,11 +17,7 @@ import {
   useTopChromeInsets,
   useWindowChromeCornerInsets,
 } from "@/utils/desktop-window";
-import type { ShortcutKey } from "@/utils/format-shortcut";
-
-const ThemedArrowLeft = withUnistyles(ArrowLeft);
-
-const NO_SHORTCUT: ShortcutKey[] = [];
+import { useHasVerticalBar } from "@/window-layout";
 
 interface CompactHeaderProps {
   /** The leading island: the sidebar menu, or a back button. */
@@ -44,6 +33,11 @@ interface CompactHeaderProps {
   loading?: boolean;
   /** Icon actions inherit the island chrome through the shared button primitives. */
   actions?: ReactNode;
+  /**
+   * Whether the header's screen is the focused one, for its controls in a vertical bar. Defaults
+   * to the focus of the route that renders the header.
+   */
+  routeFocused?: boolean;
   testID?: string;
 }
 
@@ -63,10 +57,13 @@ export function CompactHeader({
   subtitle,
   loading = false,
   actions,
+  routeFocused,
   testID,
 }: CompactHeaderProps) {
   const insets = useSafeAreaInsets();
   const { fontScale } = useViewportSnapshot();
+  // Beside a vertical bar the navigation button leads the bar, and the actions follow it.
+  const inBar = useHasVerticalBar();
   // Beside an occluded corner the row shares the top inset instead of sitting below it, and its
   // ends clear the window's top corners.
   const topChrome = useTopChromeInsets(
@@ -107,9 +104,11 @@ export function CompactHeader({
                 inDesktopTitlebar && styles.desktopTitlebarDividerSpace,
               ]}
             >
-              <View style={styles.island}>
-                {navigation === "menu" ? <SidebarMenuToggle /> : <BackButton onBack={onBack} />}
-              </View>
+              {inBar ? null : (
+                <View style={styles.island}>
+                  {navigation === "menu" ? <SidebarMenuToggle /> : <BackButton onBack={onBack} />}
+                </View>
+              )}
               <View style={styles.titleGroup}>
                 <CompactHeaderTitle
                   loading={loading}
@@ -118,11 +117,19 @@ export function CompactHeader({
                   subtitle={subtitle}
                 />
               </View>
-              {actions ? <View style={styles.actionsIsland}>{actions}</View> : null}
+              {actions && !inBar ? <View style={styles.actionsIsland}>{actions}</View> : null}
             </View>
           </View>
         </WindowChromeSafeArea>
       </TitlebarDragSurface>
+      {inBar ? (
+        <ScreenBarItems
+          navigation={navigation}
+          onBack={onBack}
+          actions={actions}
+          routeFocused={routeFocused}
+        />
+      ) : null}
     </IconButtonChromeProvider>
   );
 }
@@ -151,30 +158,6 @@ function CompactHeaderTitle({
       ) : null}
       {subtitle}
     </>
-  );
-}
-
-function BackButton({ onBack }: { onBack?: () => void }) {
-  const { t } = useTranslation();
-  const handlePress = useCallback(() => {
-    if (onBack) {
-      onBack();
-      return;
-    }
-    router.back();
-  }, [onBack]);
-  return (
-    <HeaderToggleButton
-      onPress={handlePress}
-      tooltipLabel={t("common.actions.back")}
-      tooltipKeys={NO_SHORTCUT}
-      tooltipSide="right"
-      testID="header-back-button"
-      accessibilityRole="button"
-      accessibilityLabel={t("common.actions.back")}
-    >
-      <ThemedArrowLeft size={iconButtonChromeGlyphSize("large")} uniProps={mutedIconColorMapping} />
-    </HeaderToggleButton>
   );
 }
 

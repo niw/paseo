@@ -45,6 +45,8 @@ const WIDE_INTENT: ShellIntent = {
 const FOOTER_LABELS = {
   addProject: "Add project",
   hosts: "Hosts",
+  newWorkspace: "New workspace",
+  search: "Search",
   schedules: "Schedules",
   archived: "Archived",
   settings: "Settings",
